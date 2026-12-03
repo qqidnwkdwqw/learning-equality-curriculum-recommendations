@@ -1,146 +1,75 @@
 # Learning Equality — Curriculum Recommendations
 
-> 独立的竞赛实践仓库，也是原多模态 AI 项目的检索算法实验与改进平台。
+> 独立的 Kaggle 比赛项目，同时用于验证和改进原多模态 AI 项目的检索算法。
 
-## 1. 项目定位
+## 项目用途
 
-本仓库用于参加 Kaggle **Learning Equality — Curriculum Recommendations** 竞赛，并以比赛数据和评价指标为实验环境，检验、改进原多模态 AI 项目中的文本检索能力。
+本仓库用于参加 **Learning Equality — Curriculum Recommendations**，围绕 Topic 与 Content 的匹配任务实现检索算法。
 
-本仓库有两个相互关联、但工程上保持独立的目标：
+比赛代码独立开发。比赛中经过验证、具有通用价值的算法改进，再考虑迁移到原多模态 AI 项目，避免为了比赛直接重构原项目。
 
-1. **完成比赛任务**：从 Topic 与 Content 数据出发，构建可复现的文本检索基线，逐步完成验证、实验和竞赛提交。
-2. **反哺原项目**：把比赛中经过实验验证、具有通用价值的算法与工程改进记录下来，再有计划地迁移到原多模态 AI 项目。
+## 相关项目
 
-### 相关项目与竞赛
+| 项目 | 地址 |
+|---|---|
+| 原多模态 AI 项目 | https://github.com/qqidnwkdwqw/multimodal-ai-assistant |
+| 本比赛仓库 | https://github.com/qqidnwkdwqw/learning-equality-curriculum-recommendations |
+| Kaggle 比赛 | https://www.kaggle.com/competitions/learning-equality-curriculum-recommendations |
 
-| 项目 | 地址 | 关系 |
-|---|---|---|
-| 原多模态 AI 项目 | https://github.com/qqidnwkdwqw/multimodal-ai-assistant | 长期维护的主项目，包含文档解析、文本处理、Embedding、检索与评估等模块 |
-| 本比赛仓库 | https://github.com/qqidnwkdwqw/learning-equality-curriculum-recommendations | 独立实验与竞赛代码仓库 |
-| Kaggle 竞赛 | https://www.kaggle.com/competitions/learning-equality-curriculum-recommendations | Learning Equality — Curriculum Recommendations |
+## 两个项目的关系
 
-## 2. 与原多模态项目的关系
+- 两个仓库独立运行、独立管理依赖，不建立本地路径依赖。
+- 尽量保持模块职责、输入输出设计和代码风格一致。
+- 比赛中新增或优化的模块先在本仓库实现和验证。
+- 确认效果提升后，记录它与原项目对应模块的区别，以及迁移方法。
+- 比赛专用的数据处理和提交逻辑留在比赛仓库。
 
-两个仓库**独立开发、独立运行、独立管理依赖**，本仓库不通过本地路径强制依赖原项目，也不把原项目整体复制进来。
+## 数据与 Baseline 设计
 
-在算法和工程设计上，尽量保持一致：
+当前数据分析及初始算法决策见：
 
-- 模块职责清晰，输入与输出约定明确。
-- Embedding、相似度计算、召回、评估等能力分别组织。
-- 优先复用已经验证的算法思想，不为了复用而引入不必要的项目依赖。
-- 比赛中的新实现先在本仓库验证；确认有效后，再评估是否迁移到原项目。
-- 迁移时记录原项目涉及的文件、接口变化、兼容性要求和测试结果。
+[数据分析与 Baseline 决策记录](docs/DATA_ANALYSIS_AND_BASELINE_DECISIONS.md)
 
-本仓库不是原项目的替代品，也不要求原项目为了适配比赛而整体重构。它是一个相对独立的实验场，用来检验检索算法在另一类真实数据上的表现。
+数据检查脚本：
 
-## 3. 工作流程
+```powershell
+python scripts/inspect_data.py
+python scripts/profile_data.py
+```
 
-本项目采用以下迭代流程：
+本地比赛数据放在 `data/raw/`，原始数据和大型缓存不提交到 Git。
 
-1. **数据分析（EDA）**：检查字段、缺失值、数据规模、语言分布、标签关系和候选空间。
-2. **记录决策**：把观察结果、设计选择、选择理由和待验证假设写入文档。
-3. **实现 Baseline**：先完成简单、可复现的检索流程，取得第一份本地验证结果。
-4. **实验优化**：一次聚焦一个变量，记录配置、指标、运行成本和结论。
-5. **评估迁移价值**：区分比赛专用改动与可以复用到原项目的通用能力。
-6. **更新原项目**：只迁移经过验证的改进，保留旧接口或提供兼容迁移方案，并运行回归测试。
+## 目录结构
 
-## 4. 当前 Baseline 设计方向
+```text
+learning-equality-curriculum-recommendations/
+├── data/
+│   ├── raw/
+│   └── processed/
+├── docs/
+│   ├── DATA_ANALYSIS_AND_BASELINE_DECISIONS.md
+│   └── PROJECT_EVOLUTION_LOG.md
+├── scripts/
+├── src/
+├── tests/
+├── notebooks/
+├── experiments/
+├── outputs/
+└── README.md
+```
 
-以下是根据当前数据分析制定的**初始方案**，不是已经验证的最终最优方案：
+## 原项目算法改进记录
 
-- Topic 文本：先使用非空的标题与描述。
-- Content 文本：先使用非空的标题、描述与正文。
-- 缺失字段：跳过空值，不把空值字符串拼入文本。
-- 语言：保留全部语言；第一版不做硬性语言过滤，之后通过消融实验评估语言过滤策略。
-- Embedding：以多语言模型作为候选基线，模型效果和资源开销需要实测。
-- 相似度：归一化向量的余弦相似度。
-- 计算：批量编码、分块矩阵计算和 Top-K 合并，避免一次性构造完整相似度矩阵。
-- 评价：按比赛评价口径计算 Mean F2，同时保留 Recall@K、MRR、nDCG 等诊断指标。
+每当比赛中新增一个模块，且验证出相对于原项目对应功能有实际提升时，就在：
 
-详细数据、分析结果与决策依据见：
+[PROJECT_EVOLUTION_LOG.md](docs/PROJECT_EVOLUTION_LOG.md)
 
-- [数据分析与 Baseline 决策记录](docs/DATA_ANALYSIS_AND_BASELINE_DECISIONS.md)
-- [原项目算法演进与迁移记录](docs/PROJECT_EVOLUTION_LOG.md)
+增加一条记录。只记录有实际意义的模块改动，重点说明：
 
-## 5. 目录结构
+1. 比赛中新增或优化了什么模块。
+2. 它对应原项目中的哪个模块，两者有什么区别。
+3. 原项目原本如何使用该模块。
+4. 比赛中的改进通过什么实验验证，效果如何。
+5. 如果迁移回原项目，需要修改或新增哪些代码。
 
-当前仓库逐步采用以下结构：
-
-    learning-equality-curriculum-recommendations/
-    ├── data/
-    │   ├── raw/                 # 本地原始比赛数据，不提交到 Git
-    │   └── processed/           # 本地预处理数据，不提交到 Git
-    ├── docs/
-    │   ├── DATA_ANALYSIS_AND_BASELINE_DECISIONS.md
-    │   └── PROJECT_EVOLUTION_LOG.md
-    ├── scripts/
-    │   ├── inspect_data.py      # CSV 字段、行数、缺失值与样例检查
-    │   └── profile_data.py      # 数据关联、语言和资源类型统计
-    ├── src/                     # Baseline 与后续检索实现
-    ├── tests/                   # 自动化测试
-    ├── notebooks/               # 探索与实验 Notebook
-    ├── experiments/             # 实验配置、结果与对比记录
-    ├── outputs/                 # 本地向量缓存、预测与提交文件
-    └── README.md
-
-说明：目录中的部分模块会随着 Baseline 开发逐步创建；结构图表示目标组织方式，不代表所有文件当前都已存在。
-
-## 6. 数据准备
-
-将 Kaggle 下载的数据放在本地：
-
-    data/raw/
-    ├── topics.csv
-    ├── content.csv
-    ├── correlations.csv
-    └── sample_submission.csv
-
-原始数据和生成的大型缓存不应直接提交到 GitHub。仓库通过 .gitignore 忽略 data/；后续如需共享小型配置或统计摘要，应先确认其中不包含原始数据、个人信息或不适合公开的内容。
-
-## 7. 当前数据检查命令
-
-在仓库根目录运行：
-
-    python scripts/inspect_data.py
-    python scripts/profile_data.py
-
-这两个脚本只负责数据检查与统计，不会训练模型，也不会生成比赛预测。
-
-## 8. 当前进度
-
-| 阶段 | 状态 | 说明 |
-|---|---|---|
-| 独立仓库建立 | 已完成 | 与原多模态项目分离 |
-| CSV 字段与缺失值检查 | 已完成 | 结果已纳入数据分析文档 |
-| 数据关联与分布分析 | 已完成 | 结果已纳入数据分析文档 |
-| Baseline 决策记录 | 已完成初稿 | 模型、语言策略等仍需实验验证 |
-| Baseline 核心实现 | 待开始 | 尚未产生可信的本地基线分数 |
-| 本地验证与提交文件 | 待开始 | 需要在核心检索流程完成后实施 |
-| 算法优化与原项目迁移 | 待开展 | 以实验结果为依据 |
-
-## 9. 实验与代码维护原则
-
-- 每次实验记录数据版本、代码提交、模型名称、模型参数、随机种子、批次大小、运行设备和评价指标。
-- 不把一次偶然的分数提升直接视为算法改进；尽可能固定数据划分并重复验证。
-- 不把验证集标签用于生成验证集预测。
-- 先建立可运行的简单基线，再逐项增加特征或检索策略。
-- 对原项目的迁移必须说明修改原因、目标模块、接口变化、兼容性和回归测试结果。
-- 比赛专用逻辑留在本仓库；通用检索能力才考虑迁移到原项目。
-
-## 10. 版本记录入口
-
-所有可能影响原多模态项目算法或工程结构的改进，都应登记在 [PROJECT_EVOLUTION_LOG.md](docs/PROJECT_EVOLUTION_LOG.md) 中。
-
-每条记录至少回答：
-
-1. 原项目原本如何实现？
-2. 比赛中发现了什么问题或改进机会？
-3. 新方案具体改变了什么？
-4. 实验指标和资源开销是否改善？
-5. 哪些代码适合迁移回原项目？
-6. 原项目应该修改或新增哪些模块？
-7. 如何保持旧功能兼容并完成回归测试？
-
----
-
-**当前阶段目标：先完成一个简单、可复现、能够计算本地验证指标的 Baseline。没有实验依据之前，不提前重构原多模态项目。**
+记录以简洁、便于日后查阅为准，不维护阶段进度表。
