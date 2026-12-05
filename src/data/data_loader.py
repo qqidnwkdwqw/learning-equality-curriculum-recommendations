@@ -181,7 +181,7 @@ def _split_topics_by_language(
     return development_ids,validation_ids
 
 def load_competition_data(
-    data_dir: str | Path="data/raw",  # 数据集所在目录
+    data_dir: str | Path ="data/raw",  # 数据集所在目录
     validation_ratio: float =0.2,
     random_seed: int =42
 )->CompetitionData:
