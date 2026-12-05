@@ -1,12 +1,12 @@
 # Learning Equality — Curriculum Recommendations
 
-> 独立的 Kaggle 比赛项目，同时用于验证和改进原多模态 AI 项目的检索算法。
+> 独立的 Kaggle 比赛项目，用于实现 Topic 与 Content 检索，并验证可迁移到原多模态 AI 项目的算法改进。
 
 ## 项目用途
 
-本仓库用于参加 **Learning Equality — Curriculum Recommendations**，围绕 Topic 与 Content 的匹配任务实现检索算法。
+本仓库用于参加 **Kaggle — Learning Equality: Curriculum Recommendations**。比赛任务是根据 Topic 的主题信息，从 Content 学习资源中检索相关内容。
 
-比赛代码独立开发。比赛中经过验证、具有通用价值的算法改进，再考虑迁移到原多模态 AI 项目，避免为了比赛直接重构原项目。
+比赛代码独立开发，不直接依赖原多模态项目。先在本仓库实现和验证算法；只有经过实验确认有效、且具有通用价值的改进，才考虑迁移回原项目。
 
 ## 相关项目
 
@@ -20,56 +20,83 @@
 
 - 两个仓库独立运行、独立管理依赖，不建立本地路径依赖。
 - 尽量保持模块职责、输入输出设计和代码风格一致。
-- 比赛中新增或优化的模块先在本仓库实现和验证。
-- 确认效果提升后，记录它与原项目对应模块的区别，以及迁移方法。
-- 比赛专用的数据处理和提交逻辑留在比赛仓库。
+- 比赛中新增或调整的模块先在本仓库实现和测试。
+- 通过验证集实验确认效果后，再记录它与原项目对应模块的区别及迁移方法。
+- 比赛专用的数据处理、验证集划分和提交逻辑留在本仓库。
 
-## 数据与 Baseline 设计
+## 当前已实现的模块
 
-当前数据分析及初始算法决策见：
+| 模块 | 文件 | 功能 |
+|---|---|---|
+| 数据加载 | `src/data/data_loader.py` | 读取 CSV、基础校验、整理 Topic-Content 标签关联，并划分训练集和测试集 |
+| 文本构建 | `src/data/text_builder.py` | 分别将每条 Topic 和 Content 的指定字段整理为文本字符串 |
 
-[数据分析与 Baseline 决策记录](docs/DATA_ANALYSIS_AND_BASELINE_DECISIONS.md)
+模块说明及整体流程见：
 
-数据检查脚本：
+- [数据加载模块说明](docs/数据加载模块说明.md)
+- [基线流程说明](docs/基线流程说明.md)
+
+当前尚未实现 Embedding、相似度计算、候选召回、评估和提交生成。后续完成后，再将实际实现方式补充到基线流程说明中。
+
+## 数据分析与决策
+
+在设计检索方案前，先对比赛数据的规模、字段缺失、语言分布、标签关联数量和资源类型进行分析。
+
+- [数据分析与基线决策](docs/数据分析与基线决策.md)
+
+重新检查原始 CSV 数据：
 
 ```powershell
 python scripts/inspect_data.py
 python scripts/profile_data.py
 ```
 
-本地比赛数据放在 `data/raw/`，原始数据和大型缓存不提交到 Git。
+比赛数据放在本地 `data/raw/`，该目录由 `.gitignore` 排除，不提交原始数据文件。
 
-## 目录结构
+## 当前仓库结构
+
+以下为当前 Git 中实际跟踪的主要文件；`data/` 是本地数据目录，已被忽略，不属于当前提交内容。
 
 ```text
 learning-equality-curriculum-recommendations/
-├── data/
-│   ├── raw/
-│   └── processed/
+├── .gitignore
+├── README.md
 ├── docs/
-│   ├── DATA_ANALYSIS_AND_BASELINE_DECISIONS.md
-│   └── PROJECT_EVOLUTION_LOG.md
+│   ├── 原多模态项目算法改进记录.md
+│   ├── 基线流程说明.md
+│   ├── 数据分析与基线决策.md
+│   └── 数据加载模块说明.md
 ├── scripts/
+│   ├── inspect_data.py
+│   └── profile_data.py
 ├── src/
-├── tests/
-├── notebooks/
-├── experiments/
-├── outputs/
-└── README.md
+│   └── data/
+│       ├── data_loader.py
+│       └── text_builder.py
+└── tests/
+    ├── test_data_loader.py
+    └── test_text_builder.py
 ```
 
-## 原项目算法改进记录
+## 测试
 
-每当比赛中新增一个模块，且验证出相对于原项目对应功能有实际提升时，就在：
+在项目根目录执行：
 
-[PROJECT_EVOLUTION_LOG.md](docs/PROJECT_EVOLUTION_LOG.md)
+```powershell
+python -m pytest tests/test_data_loader.py -v
+python -m pytest tests/test_text_builder.py -v
+```
 
-增加一条记录。只记录有实际意义的模块改动，重点说明：
+## 原多模态项目算法改进记录
 
-1. 比赛中新增或优化了什么模块。
+比赛模块只有在完成对照实验、确认效果后，才记录为对原项目有价值的算法改进。
+
+记录内容包括：
+
+1. 比赛中新增或调整了什么模块。
 2. 它对应原项目中的哪个模块，两者有什么区别。
 3. 原项目原本如何使用该模块。
 4. 比赛中的改进通过什么实验验证，效果如何。
 5. 如果迁移回原项目，需要修改或新增哪些代码。
 
-记录以简洁、便于日后查阅为准，不维护阶段进度表。
+具体记录见：[原多模态项目算法改进记录](docs/原多模态项目算法改进记录.md)。只记录实际验证过的改进，不维护日常进度表。
