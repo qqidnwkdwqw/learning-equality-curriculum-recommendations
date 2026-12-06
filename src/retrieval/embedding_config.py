@@ -102,7 +102,7 @@ def _validate_config(
     if config.storage.topic_file == config.storage.content_file:
         raise ValueError("Topic 和 Content 的输出文件不能相同。")
 
-# 加载 Embedding 配置
+# 加载 Embedding 配置 (toml -> EmbeddingConfig对象)
 def load_embedding_config(
     config_path: str | Path  # toml文件
 )->EmbeddingConfig:

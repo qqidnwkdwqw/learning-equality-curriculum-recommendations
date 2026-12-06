@@ -1,56 +1,26 @@
-
 # ==========================================
 # Embedding 模型配置
 # ==========================================
-
 [model]
-
-# 模型名称
-name = "intfloat/multilingual-e5-small"
-
-# 固定模型版本，避免模型仓库更新导致结果变化
-revision = "0a1c1d9ee03224db176563ffcfbc3bbc38f35266"
-
-# 模型运行设备
-device = "cpu"
-
-# 最大输入 Token 数量
-max_seq_length = 512
-
+name = "intfloat/multilingual-e5-small"                   # 模型名称
+revision = "0a1c1d9ee03224db176563ffcfbc3bbc38f35266"     # 固定模型版本，保证结果可复现
+device = "cpu"                                            # 运行设备，如 "cpu" 或 "cuda"
+max_seq_length = 512                                      # 最大输入 Token 数量
 
 # ==========================================
 # 文本编码配置
 # ==========================================
-
 [encoding]
-
-# 每批处理的文本数量
-batch_size = 8
-
-# 是否进行 L2 归一化
-normalize_embeddings = true
-
-# 是否显示编码进度
-show_progress_bar = true
-
-# Topic 的任务前缀
-topic_prefix = "query: "
-
-# Content 的任务前缀
-content_prefix = "passage: "
-
+batch_size = 8                                            # 每批处理的文本数量
+normalize_embeddings = true                               # 是否进行 L2 归一化
+show_progress_bar = true                                  # 是否显示编码进度条
+topic_prefix = "query: "                                  # Topic 的任务前缀
+content_prefix = "passage: "                              # Content 的任务前缀
 
 # ==========================================
 # 向量存储配置
 # ==========================================
-
 [storage]
-
-# 向量文件输出目录
-output_dir = "data/processed"
-
-# Topic 向量文件
-topic_file = "topic_embeddings.npz"
-
-# Content 向量文件
-content_file = "content_embeddings.npz"
+output_dir = "data/processed"                             # 向量文件输出目录
+topic_file = "topic_embeddings.npz"                       # Topic 向量文件名
+content_file = "content_embeddings.npz"                   # Content 向量文件名
