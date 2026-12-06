@@ -45,7 +45,7 @@ def build_topic_texts(
             ("Title",row.title),
             ("Description",row.description)
         ]
-        topic_texts[topic_id]=_format_fields(fields)
+        topic_texts[topic_id]=_format_fields(fields) # type: ignore
     return topic_texts
 
 # 构建 Content 文本
@@ -82,7 +82,7 @@ def build_content_texts(
         ]
 
         # 构建当前 Content 的文本
-        content_texts[content_id] = _format_fields(fields)
+        content_texts[content_id] = _format_fields(fields) # type: ignore
 
     return content_texts
 
