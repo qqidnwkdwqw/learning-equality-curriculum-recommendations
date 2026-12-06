@@ -68,7 +68,7 @@ def _validate_config(
     ):
         raise ValueError("batch_size 必须是正整数。")
     # 检查布尔配置
-    if type(config.encoding.normalize_embeddings) is not bool:
+    if type(config.encoding.normalize_embeddings) is not bool:  
         raise ValueError("normalize_embeddings 必须是布尔值。")
     if type(config.encoding.show_progress_bar) is not bool:
         raise ValueError("show_progress_bar 必须是布尔值。")
