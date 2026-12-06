@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import tomllib
 
+
 # 模型相关配置
 @dataclass(frozen=True)
 class ModelSettings:
@@ -27,49 +28,70 @@ class EncodingSettings:
 @dataclass(frozen=True)
 class StorageSettings:
     output_dir: str           # 向量文件存放的目录路径
-    topic_file: str           # Topic 向量保存的文件名  （.npz）
+    topic_file: str           # Topic 向量保存的文件名（.npz）
     content_file: str         # Content 向量保存的文件名（.npz）
 
 
 # Embedding 完整配置
 @dataclass(frozen=True)
 class EmbeddingConfig:
-    model: ModelSettings      # 模型配置实例
-    encoding: EncodingSettings# 编码配置实例
-    storage: StorageSettings  # 存储配置实例
+    model: ModelSettings       # 模型配置实例
+    encoding: EncodingSettings # 编码配置实例
+    storage: StorageSettings   # 存储配置实例
 
+
+# 检查配置字段
 def _validate_config(
     config: EmbeddingConfig
-)->None:
+) -> None:
+
+    # 检查字符串字段类型，避免后续调用 strip() 时出现类型错误
+    string_values = [
+        config.model.name,
+        config.model.revision,
+        config.model.device,
+        config.encoding.topic_prefix,
+        config.encoding.content_prefix,
+        config.storage.output_dir,
+        config.storage.topic_file,
+        config.storage.content_file
+    ]
+
+    if any(not isinstance(value, str) for value in string_values):
+        raise ValueError("Embedding 配置中的字符串字段类型错误。")
+
     # 检查模型名称和版本
     if not config.model.name.strip():
         raise ValueError("模型名称不能为空。")
+
     if not config.model.revision.strip():
         raise ValueError("模型版本不能为空。")
+
     # 检查运行设备
     if not config.model.device.strip():
-        raise ValueError# 检查最大输入长度
+        raise ValueError("运行设备不能为空。")
+
+    # 检查最大输入长度
     if (
         type(config.model.max_seq_length) is not int
         or config.model.max_seq_length <= 0
     ):
         raise ValueError("max_seq_length 必须是正整数。")
+
     # 检查批处理大小
     if (
         type(config.encoding.batch_size) is not int
         or config.encoding.batch_size <= 0
     ):
         raise ValueError("batch_size 必须是正整数。")
+
     # 检查布尔配置
     if type(config.encoding.normalize_embeddings) is not bool:
         raise ValueError("normalize_embeddings 必须是布尔值。")
+
     if type(config.encoding.show_progress_bar) is not bool:
         raise ValueError("show_progress_bar 必须是布尔值。")
-    # 检查前缀配置
-    if not isinstance(config.encoding.topic_prefix, str):
-        raise ValueError("topic_prefix 必须是字符串。")
-    if not isinstance(config.encoding.content_prefix, str):
-        raise ValueError("content_prefix 必须是字符串。")
+
     # 检查输出目录
     if not config.storage.output_dir.strip():
         raise ValueError("向量输出目录不能为空。")
@@ -81,50 +103,47 @@ def _validate_config(
     ]:
         if (
             not filename.strip()
-            or Path(filename).name != filename  # 检查文件名是不是纯粹的文件名，而不能带文件夹路径
+            or "/" in filename
+            or "\\" in filename
+            or Path(filename).name != filename
             or Path(filename).suffix.lower() != ".npz"
         ):
             raise ValueError("向量文件必须是有效的 .npz 文件名。")
-    # 检查输出文件是否搞混
+
+    # 检查 Topic 和 Content 是否误用了同一个输出文件
     if config.storage.topic_file == config.storage.content_file:
         raise ValueError("Topic 和 Content 的输出文件不能相同。")
 
+
 # 加载 Embedding 配置
 def load_embedding_config(
-    config_path: str | Path  # toml文件
-)->EmbeddingConfig:
-    config_path=Path(config_path)
-    # 检查toml文件是否存在
+    config_path: str | Path  # TOML 文件路径
+) -> EmbeddingConfig:
+
+    config_path = Path(config_path)
+
+    # 检查 TOML 文件是否存在
     if not config_path.is_file():
         raise FileNotFoundError(
             f"找不到 Embedding 配置文件：{config_path}"
         )
 
-    # 读取 toml 配置文件
+    # 读取 TOML 配置文件
     with config_path.open("rb") as file:
-        raw_config=tomllib.load(file)  # 将toml文件解析为python嵌套字典
+        raw_config = tomllib.load(file)  # 将 TOML 文件解析为 Python 嵌套字典
+
     try:
-        config=EmbeddingConfig(
+        config = EmbeddingConfig(
             model=ModelSettings(**raw_config["model"]),
             encoding=EncodingSettings(**raw_config["encoding"]),
             storage=StorageSettings(**raw_config["storage"])
         )
-    except (KeyError,TypeError) as error:
-        raise ValueError(f"Embedding 配置格式错误：{error}") from error
+    except (KeyError, TypeError) as error:
+        raise ValueError(
+            f"Embedding 配置格式错误：{error}"
+        ) from error
 
     # 统一进行配置校验
     _validate_config(config)
 
     return config
-
-
-
-
-
-
-
-
-
-
-
-
