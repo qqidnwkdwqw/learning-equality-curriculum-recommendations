@@ -101,26 +101,26 @@ def _embed_text_dict(
     ids=[]  
     texts=[]
 
-    for id,text in texts_by_id.items():        # 检查样本 ID
-        if not isinstance(id,str) or not id.strip():
+    for sample_id,text in texts_by_id.items():        # 检查样本 ID
+        if not isinstance(sample_id,str) or not sample_id.strip():
             raise ValueError("样本 ID 必须是非空字符串。")
 
         # 检查文本
         if not isinstance(text,str) or not text.strip():
             raise ValueError(
-                f"ID {id} 对应的文本为空或格式错误。"
+                f"ID {sample_id} 对应的文本为空或格式错误。"
             )
 
-        ids.append(id)
+        ids.append(sample_id)
         texts.append(prefix+text.strip())  # 前缀也要加进入embedding
 
-    Embeddings=encode_texts(
+    embeddings=encode_texts(
         texts=texts,
         model=model,
         config=config
     )
 
-    return ids,Embeddings
+    return ids,embeddings
     
 # 构建 Topic Embedding
 def embed_topic_texts(
