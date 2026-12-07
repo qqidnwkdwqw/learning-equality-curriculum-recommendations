@@ -1,4 +1,3 @@
-
 import pandas as pd
 import pytest
 
@@ -40,6 +39,86 @@ def test_topic_missing_description():
     result = build_topic_texts(topics)
 
     assert result["t1"] == "Title: Similar Triangles"
+
+
+def test_topic_empty_text_uses_ancestor_hierarchy():
+    # 测试 Topic 自身文本为空时，按层级补充祖先标题
+    topics = pd.DataFrame([
+        {
+            "id": "t1",
+            "title": None,
+            "description": None,
+            "parent": "t2"
+        },
+        {
+            "id": "t2",
+            "title": "Cedec",
+            "description": None,
+            "parent": "t3"
+        },
+        {
+            "id": "t3",
+            "title": "Ganar - Habilidades para el Trabajo",
+            "description": None,
+            "parent": None
+        }
+    ])
+
+    result = build_topic_texts(topics)
+
+    assert result["t1"] == (
+        "Topic hierarchy: Ganar - Habilidades para el Trabajo > Cedec"
+    )
+
+
+def test_topic_with_text_does_not_append_parent():
+    # 测试 Topic 自身有文本时，不拼接父级信息
+    topics = pd.DataFrame([
+        {
+            "id": "t1",
+            "title": "Similar Triangles",
+            "description": None,
+            "parent": "t2"
+        },
+        {
+            "id": "t2",
+            "title": "Mathematics",
+            "description": None,
+            "parent": None
+        }
+    ])
+
+    result = build_topic_texts(topics)
+
+    assert result["t1"] == "Title: Similar Triangles"
+
+
+def test_topic_empty_text_stops_on_parent_cycle():
+    # 测试父级关系存在循环时，不会无限查找
+    topics = pd.DataFrame([
+        {
+            "id": "t1",
+            "title": None,
+            "description": None,
+            "parent": "t2"
+        },
+        {
+            "id": "t2",
+            "title": "Parent",
+            "description": None,
+            "parent": "t3"
+        },
+        {
+            "id": "t3",
+            "title": "Root",
+            "description": None,
+            "parent": "t2"
+        }
+    ])
+
+    result = build_topic_texts(topics)
+
+    assert result["t1"] == "Topic hierarchy: Root > Parent"
 
 
 def test_build_content_texts():
