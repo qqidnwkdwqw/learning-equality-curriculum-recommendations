@@ -17,9 +17,10 @@ def save_embeddings(
     if not isinstance(config,EmbeddingConfig):
         raise ValueError("必须传入有效的 EmbeddingConfig 对象。")
 
-    # 用模型名称来标识embedding矩阵存储路径（方便区分不同embedding矩阵）
+    # 用模型名称和版本来标识embedding矩阵存储路径
     model_name=config.model.name
-    model_dir=model_name.replace("/","--")
+    model_revision=config.model.revision.replace("/","--")
+    model_dir=f"{model_name.replace('/','--')}--{model_revision}"
 
     # 检查 ID 数量和重复情况
     for ids,name in [
@@ -122,6 +123,12 @@ def load_embeddings(
 
     with metadata_path.open("r",encoding="utf-8") as file:
         metadata=json.load(file)  # json -> python字典
+
+    # 检查模型名称和版本是否与当前配置一致
+    if metadata["model_name"]!=config.model.name:
+        raise ValueError("Embedding 模型名称与当前配置不一致。")
+    if metadata["model_revision"]!=config.model.revision:
+        raise ValueError("Embedding 模型版本与当前配置不一致。")
 
     # 读取 Topic 和 Content 的ids列表和embedding向量
     results={}
