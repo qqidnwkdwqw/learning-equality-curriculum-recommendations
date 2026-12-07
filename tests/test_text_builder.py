@@ -1,3 +1,4 @@
+
 import pandas as pd
 import pytest
 
@@ -69,6 +70,28 @@ def test_topic_empty_text_uses_ancestor_hierarchy():
     assert result["t1"] == (
         "Topic hierarchy: Ganar - Habilidades para el Trabajo > Cedec"
     )
+
+
+def test_topic_empty_text_uses_ancestor_description():
+    # 测试祖先标题缺失时，使用祖先描述补充上下文
+    topics = pd.DataFrame([
+        {
+            "id": "t1",
+            "title": None,
+            "description": None,
+            "parent": "t2"
+        },
+        {
+            "id": "t2",
+            "title": None,
+            "description": "Work skills",
+            "parent": None
+        }
+    ])
+
+    result = build_topic_texts(topics)
+
+    assert result["t1"] == "Topic hierarchy: Work skills"
 
 
 def test_topic_with_text_does_not_append_parent():
