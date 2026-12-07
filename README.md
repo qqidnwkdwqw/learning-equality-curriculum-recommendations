@@ -85,7 +85,8 @@ learning-equality-curriculum-recommendations/
 ├── docs/
 │   ├── 基线实现与模块接口.md
 │   ├── 数据分析与基线决策.md
-│   └── 原多模态项目算法改进记录.md
+│   ├── 原多模态项目算法改进记录.md
+│   └── 问题排查记录.md
 ├── scripts/
 │   ├── inspect_data.py
 │   └── profile_data.py
