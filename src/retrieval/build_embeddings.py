@@ -18,7 +18,7 @@ from src.retrieval.embedding_store import save_embeddings
 
 def main():
      # 获取项目根目录
-    root_dir=Path(__file__).resolve().parents[1]
+    root_dir=Path(__file__).resolve().parents[2]
     # 数据集目录
     data_dir=root_dir/"data"/"raw"
     # embedding配置文件（toml）目录
