@@ -24,6 +24,36 @@ def _format_fields(
     # 用换行符拼接
     return "\n".join(text_parts)
 
+# 获取祖先 Topic 的文本层级
+def _build_topic_hierarchy(
+    parent_id: object,
+    topics_by_id: pd.DataFrame,
+    topic_id: str
+)->str:
+    hierarchy=[]
+    visited={topic_id}
+    current_id=_clean_field(parent_id)
+
+    # 沿 parent 向上查找，直到根节点或异常情况
+    while current_id and current_id not in visited:
+        visited.add(current_id)
+        if current_id not in topics_by_id.index:
+            break
+
+        parent=topics_by_id.loc[current_id]
+        parent_title=_clean_field(parent["title"])
+        parent_description=_clean_field(parent["description"])
+        ancestor_text=parent_title or parent_description
+
+        if ancestor_text:
+            hierarchy.append(ancestor_text)
+
+        current_id=_clean_field(parent["parent"])
+
+    # 调整为从根节点到直接父级的顺序
+    hierarchy.reverse()
+    return " > ".join(hierarchy)
+
 # 构建topic文本：拼接topic的Title和Description字段
 def build_topic_texts(
     topics: pd.DataFrame   
@@ -37,6 +67,11 @@ def build_topic_texts(
             f"Topic 数据缺少字段：{sorted(missing)}"
         )
 
+    # 建立 ID 索引，供空文本 Topic 查找祖先
+    topics_by_id=None
+    if "parent" in topics.columns:
+        topics_by_id=topics.set_index("id",drop=False)
+
     topic_texts = {}
     # 逐行遍历topics，拼接形成键值对: topic_id -> 拼接文本字符串
     for row in topics.itertuples(index=False):
@@ -45,7 +80,19 @@ def build_topic_texts(
             ("Title",row.title),
             ("Description",row.description)
         ]
-        topic_texts[topic_id]=_format_fields(fields) # type: ignore
+        topic_text=_format_fields(fields)
+
+        # 仅当 Topic 自身没有有效文本时，使用祖先层级补充上下文
+        if not topic_text and topics_by_id is not None:
+            hierarchy=_build_topic_hierarchy(
+                row.parent,
+                topics_by_id,
+                topic_id
+            )
+            if hierarchy:
+                topic_text=f"Topic hierarchy: {hierarchy}"
+
+        topic_texts[topic_id]=topic_text # type: ignore
     return topic_texts
 
 # 构建 Content 文本
