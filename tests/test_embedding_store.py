@@ -78,7 +78,7 @@ def test_save_embeddings(config,embedding_data):
     )
 
     assert output_dir.exists()
-    assert output_dir.name=="intfloat--multilingual-e5-small"
+    assert output_dir.name=="intfloat--multilingual-e5-small--test-revision"
     assert (output_dir/"topics.npz").is_file()
     assert (output_dir/"contents.npz").is_file()
     assert (output_dir/"metadata.json").is_file()
@@ -114,6 +114,7 @@ def test_load_embeddings(config,embedding_data):
 
     # 检查元数据
     assert data["metadata"]["model_name"]==config.model.name
+    assert data["metadata"]["model_revision"]==config.model.revision
     assert data["metadata"]["dimension"]==3
     assert data["metadata"]["topic_count"]==2
     assert data["metadata"]["content_count"]==3
@@ -238,4 +239,57 @@ def test_metadata_count_mismatch(config,embedding_data):
         json.dump(metadata,file)
 
     with pytest.raises(ValueError,match="Topic 数量不一致"):
+        load_embeddings(output_dir,config)
+
+
+
+# 测试模型名称不一致
+def test_model_name_mismatch(config,embedding_data):
+    topic_ids,topic_embeddings,content_ids,content_embeddings=embedding_data
+
+    output_dir=save_embeddings(
+        topic_ids,
+        topic_embeddings,
+        content_ids,
+        content_embeddings,
+        config
+    )
+
+    metadata_path=output_dir/"metadata.json"
+
+    with metadata_path.open("r",encoding="utf-8") as file:
+        metadata=json.load(file)
+
+    metadata["model_name"]="another/model"
+
+    with metadata_path.open("w",encoding="utf-8") as file:
+        json.dump(metadata,file)
+
+    with pytest.raises(ValueError,match="模型名称与当前配置不一致"):
+        load_embeddings(output_dir,config)
+
+
+# 测试模型版本不一致
+def test_model_revision_mismatch(config,embedding_data):
+    topic_ids,topic_embeddings,content_ids,content_embeddings=embedding_data
+
+    output_dir=save_embeddings(
+        topic_ids,
+        topic_embeddings,
+        content_ids,
+        content_embeddings,
+        config
+    )
+
+    metadata_path=output_dir/"metadata.json"
+
+    with metadata_path.open("r",encoding="utf-8") as file:
+        metadata=json.load(file)
+
+    metadata["model_revision"]="another-revision"
+
+    with metadata_path.open("w",encoding="utf-8") as file:
+        json.dump(metadata,file)
+
+    with pytest.raises(ValueError,match="模型版本与当前配置不一致"):
         load_embeddings(output_dir,config)
