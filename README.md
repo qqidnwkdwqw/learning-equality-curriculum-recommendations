@@ -21,7 +21,7 @@
 | 模块 | 核心文件 | 功能 |
 |---|---|---|
 | 数据加载 | `src/data/data_loader.py` | 读取 CSV、基础校验、整理关联标签、划分训练集和测试集 |
-| 文本构建 | `src/data/text_builder.py` | 将每条 Topic 和 Content 的指定字段分别拼接为文本 |
+| 文本构建 | `src/data/text_builder.py` | 拼接 Topic 和 Content 字段；Topic 自身文本为空时使用祖先层级补充上下文 |
 | Embedding 配置 | `configs/embedding.toml`、`src/retrieval/embedding_config.py` | 集中管理模型、编码和存储参数 |
 | Embedding 编码 | `src/retrieval/embedding.py` | 加载多语言模型，批量计算 Topic 和 Content 向量 |
 | Embedding 存储 | `src/retrieval/embedding_store.py` | 保存和读取向量矩阵、ID 及元数据 |
@@ -65,6 +65,7 @@ python -m src.retrieval.build_embeddings
 | [基线实现与模块接口](docs/基线实现与模块接口.md) | 总体流程图、模块调用关系、核心函数参数与返回值、运行方式 |
 | [数据分析与基线决策](docs/数据分析与基线决策.md) | 原始数据统计，以及这些统计如何指导字段、语言、模型和计算方案 |
 | [原多模态项目算法改进记录](docs/原多模态项目算法改进记录.md) | 记录经过实验验证、准备迁移回原项目的模块改进 |
+| [问题排查记录](docs/问题排查记录.md) | 记录已定位问题的现象、原因和解决方式 |
 
 ## 项目协作原则
 
