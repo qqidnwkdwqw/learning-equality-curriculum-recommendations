@@ -189,5 +189,6 @@ def test_invalid_batch_size(embedding_data,batch_size):
         compute_topk_similarities(
             topic_embeddings,
             content_embeddings,
+            top_k=2,
             batch_size=batch_size
         )
