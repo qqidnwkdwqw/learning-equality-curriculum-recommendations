@@ -49,7 +49,7 @@ def _validate_candidate_data(
 
     # 检查 Top-K 数量
     top_k=topk_indices.shape[1]
-    if top_k==0 or top_k>len(content_ids):
+    if top_k==0 or top_k>len(content_ids):  
         raise ValueError("Top-K 数量不合法。")
 
     # 检查索引类型
