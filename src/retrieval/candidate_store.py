@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import numpy as np
 
-
 # 检查 Topic 和 Content ID
 def _validate_ids(
     ids: list[str],
