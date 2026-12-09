@@ -79,7 +79,7 @@ def compute_topk_similarities(
         indices=np.take_along_axis(indices,order,axis=1)
         scores=np.take_along_axis(scores,order,axis=1)
 
-        topk_indices[start:end]=indices
+        topk_indices[start:end]=indices  # 每一行（每个 Topic）得分最高的前 K 个 Content 的索引（行号），并且它们已经按照相似度分数从高到低排好序了。
         topk_scores[start:end]=scores
 
     return topk_indices,topk_scores
