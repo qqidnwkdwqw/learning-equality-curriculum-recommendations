@@ -143,7 +143,7 @@ def evaluate_retrieval(
     for topic_id in test_topic_ids:
         row_index=topic_index[topic_id]  # 该条测试样本topic在topic_ids中的行号
         candidate_indices=topk_indices[row_index]  #  该topic 的 Top-K 个候选 Content 的索引列表（已排序）
-        candidate_ids=content_ids[candidate_indices]  # 根据索引获取所有候选 Content ID表
+        candidate_ids=content_ids_array[candidate_indices]  # 根据索引获取所有候选 Content ID表
         # 获取当前 Topic 的真实关联 Content（标签）
         relevant_ids=set(topic_to_content_ids[topic_id])
         # 记录所有正确候选的排名（即：candidate_ids中出现在真实标签relevant_ids中的content_id）
