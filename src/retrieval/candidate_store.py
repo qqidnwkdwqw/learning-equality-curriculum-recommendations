@@ -105,6 +105,27 @@ def save_candidates(
     with metadata_path.open("r",encoding="utf-8") as file:
         embedding_metadata=json.load(file)
 
+    # 检查生成候选所需的 Embedding 元数据
+    required_metadata=[
+        "model_name",
+        "model_revision",
+        "topic_count",
+        "content_count",
+        "max_seq_length",
+        "normalize_embeddings",
+        "topic_prefix",
+        "content_prefix",
+        "dimension"
+    ]
+    missing_metadata=[
+        key for key in required_metadata
+        if key not in embedding_metadata
+    ]
+    if missing_metadata:
+        raise ValueError(
+            f"Embedding 元数据缺少必要字段：{missing_metadata}"
+        )
+
     # 检查 ID 数量是否与 Embedding 数据一致
     if embedding_metadata["topic_count"]!=len(topic_ids):
         raise ValueError("Topic ID 数量与 Embedding 元数据不一致。")
@@ -141,6 +162,11 @@ def save_candidates(
     metadata={
         "model_name":embedding_metadata["model_name"],
         "model_revision":embedding_metadata["model_revision"],
+        "max_seq_length":embedding_metadata["max_seq_length"],
+        "normalize_embeddings":embedding_metadata["normalize_embeddings"],
+        "topic_prefix":embedding_metadata["topic_prefix"],
+        "content_prefix":embedding_metadata["content_prefix"],
+        "dimension":embedding_metadata["dimension"],
         "topic_count":len(topic_ids),
         "content_count":len(content_ids),
         "top_k":topk_indices.shape[1],
