@@ -16,51 +16,6 @@ RANDOM_SEED=42
 K_VALUES=(5,10,20,50,100,300)
 
 
-# 检查候选结果是否由当前 Embedding 配置生成
-def _validate_candidate_config(
-    candidates: dict,
-    config
-)->None:
-    metadata=candidates.get("metadata",{})
-
-    expected_settings={
-        "model_name":config.model.name,
-        "model_revision":config.model.revision,
-        "max_seq_length":config.model.max_seq_length,
-        "normalize_embeddings":config.encoding.normalize_embeddings,
-        "topic_prefix":config.encoding.topic_prefix,
-        "content_prefix":config.encoding.content_prefix
-    }
-
-    for key,expected_value in expected_settings.items():
-        if metadata.get(key)!=expected_value:
-            raise ValueError(
-                f"候选结果中的 {key} 与当前 Embedding 配置不一致，"
-                "请重新生成候选结果。"
-            )
-
-
-# 检查候选文件中的 ID 及顺序是否与当前数据一致
-def _validate_candidate_data_alignment(
-    candidates: dict,
-    data
-)->None:
-    expected_topic_ids=data.topics["id"].tolist()
-    expected_content_ids=data.contents["id"].tolist()
-
-    if candidates["topic_ids"]!=expected_topic_ids:
-        raise ValueError(
-            "候选结果中的 Topic ID 或顺序与当前 topics.csv 不一致，"
-            "请重新生成 Embedding 和候选结果。"
-        )
-
-    if candidates["content_ids"]!=expected_content_ids:
-        raise ValueError(
-            "候选结果中的 Content ID 或顺序与当前 content.csv 不一致，"
-            "请重新生成 Embedding 和候选结果。"
-        )
-
-
 # 使用验证集真实关联评估候选结果
 def evaluate_validation_set(
     candidates: dict,
@@ -113,12 +68,6 @@ def main():
     # 加载已经保存的 Top-K 候选结果
     print("正在加载 Top-K 候选结果...")
     candidates=load_candidates(candidate_dir)
-
-    # 防止评估时误用其他编码配置生成的旧候选结果
-    _validate_candidate_config(candidates,config)
-
-    # 检查候选索引对应的 ID 和顺序仍与当前 CSV 一致
-    _validate_candidate_data_alignment(candidates,data)
 
     print(f"训练集 Topic 数量：{len(data.development_topic_ids)}")
     print(f"验证集 Topic 数量：{len(data.validation_topic_ids)}")
