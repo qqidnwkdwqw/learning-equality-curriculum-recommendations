@@ -60,6 +60,10 @@ def _validate_candidate_data(
     if np.any(topk_indices<0) or np.any(topk_indices>=len(content_ids)):
         raise ValueError("候选索引超出 Content ID 范围。")
 
+    # 同一 Topic 的候选结果不能重复引用同一个 Content
+    if any(len(set(row.tolist()))!=len(row) for row in topk_indices):
+        raise ValueError("候选索引存在重复值。")
+
     # 检查相似度分数
     if not np.isfinite(topk_scores).all():
         raise ValueError("相似度分数存在非法数值。")
