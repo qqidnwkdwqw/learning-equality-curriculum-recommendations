@@ -18,6 +18,12 @@ def evaluation_data():
             [2,0,1]
         ],dtype=np.int32),
         "metadata":{
+            "model_name":"test/model",
+            "model_revision":"test-revision",
+            "max_seq_length":512,
+            "normalize_embeddings":True,
+            "topic_prefix":"query: ",
+            "content_prefix":"passage: ",
             "top_k":3
         }
     }
@@ -85,6 +91,29 @@ def test_missing_validation_candidate(evaluation_data):
         )
 
 
+# 测试候选结果与当前 Embedding 配置不一致时拒绝评估
+def test_candidate_config_mismatch(evaluation_data):
+    candidates,_,_=evaluation_data
+
+    config=SimpleNamespace(
+        model=SimpleNamespace(
+            name="test/model",
+            revision="test-revision",
+            max_seq_length=512
+        ),
+        encoding=SimpleNamespace(
+            normalize_embeddings=True,
+            topic_prefix="query: ",
+            content_prefix="passage: "
+        )
+    )
+
+    candidates["metadata"]["topic_prefix"]="search: "
+
+    with pytest.raises(ValueError,match="topic_prefix 与当前 Embedding 配置不一致"):
+        run_evaluation._validate_candidate_config(candidates,config)
+
+
 # 测试评估入口能读取候选、计算指标并保存结果
 def test_main_saves_validation_metrics(tmp_path,monkeypatch,evaluation_data):
     candidates,topic_to_content_ids,validation_topic_ids=evaluation_data
@@ -100,7 +129,13 @@ def test_main_saves_validation_metrics(tmp_path,monkeypatch,evaluation_data):
     config=SimpleNamespace(
         model=SimpleNamespace(
             name="test/model",
-            revision="test-revision"
+            revision="test-revision",
+            max_seq_length=512
+        ),
+        encoding=SimpleNamespace(
+            normalize_embeddings=True,
+            topic_prefix="query: ",
+            content_prefix="passage: "
         ),
         storage=SimpleNamespace(
             output_dir="data/processed"
