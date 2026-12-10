@@ -74,7 +74,7 @@ python scripts/profile_data.py
 python -m pytest -v
 ```
 
-`tests/test_evaluation.py` 中的 Git 合并冲突标记已经清理，评估指标测试也已整理，并修正了 nDCG 的期望值；同时补充了候选重复索引、Embedding 编码配置一致性、候选来源配置和候选 ID 顺序校验。**这些修改尚未运行验证**，因此目前不能宣称全量 pytest 通过。
+`tests/test_evaluation.py` 中的 Git 合并冲突标记已经清理，评估指标测试也已整理，并修正了 nDCG 的期望值；候选存储增加了重复索引检查，Embedding 读取增加了编码配置一致性检查。评估入口沿用原有流程，直接读取已经生成的候选结果并计算验证集指标，不要求旧候选元数据包含后来新增的编码配置字段。
 
 ### 3. 计算并保存 Embedding
 
@@ -99,7 +99,9 @@ python -m src.retrieval.build_candidates
 
 当前默认对每条 Topic 保留相似度最高的 300 个 Content。相似度计算按 Topic 批次执行，每批与全部 Content 向量计算点积，不创建完整的 Topic × Content 分数矩阵。
 
-候选结果保存在：
+候选如果已经成功生成 Embedding 和 Top-K 候选，且模型及编码配置没有变化，不需要重复运行步骤 3、4，直接执行本步骤即可。
+
+结果保存在：
 
 ```text
 data/processed/candidates/模型名称--模型revision/
