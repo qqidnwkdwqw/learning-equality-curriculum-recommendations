@@ -1,5 +1,6 @@
 
 import json
+from dataclasses import replace
 import numpy as np
 import pytest
 
@@ -241,6 +242,44 @@ def test_metadata_count_mismatch(config,embedding_data):
     with pytest.raises(ValueError,match="Topic 数量不一致"):
         load_embeddings(output_dir,config)
 
+
+
+# 测试读取向量时检查影响编码结果的配置是否一致
+@pytest.mark.parametrize(
+    "section,field,value",
+    [
+        ("model","max_seq_length",128),
+        ("encoding","normalize_embeddings",False),
+        ("encoding","topic_prefix","search: "),
+        ("encoding","content_prefix","document: ")
+    ]
+)
+def test_encoding_config_mismatch(
+    config,
+    embedding_data,
+    section,
+    field,
+    value
+):
+    topic_ids,topic_embeddings,content_ids,content_embeddings=embedding_data
+
+    output_dir=save_embeddings(
+        topic_ids,
+        topic_embeddings,
+        content_ids,
+        content_embeddings,
+        config
+    )
+
+    section_config=getattr(config,section)
+    changed_section=replace(section_config,**{field:value})
+    changed_config=replace(config,**{section:changed_section})
+
+    with pytest.raises(
+        ValueError,
+        match=f"元数据中的 {field} 与当前配置不一致"
+    ):
+        load_embeddings(output_dir,changed_config)
 
 
 # 测试模型名称不一致
