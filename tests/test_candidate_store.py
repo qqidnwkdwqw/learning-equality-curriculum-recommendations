@@ -160,6 +160,47 @@ def test_candidate_index_out_of_range(candidate_data):
         )
 
 
+# 测试同一 Topic 的候选索引不能重复
+def test_duplicate_candidate_indices(candidate_data):
+    topic_ids,content_ids,indices,scores,embedding_dir=candidate_data
+
+    indices[0]=[0,0]
+
+    with pytest.raises(ValueError,match="候选索引存在重复值"):
+        save_candidates(
+            topic_ids,
+            content_ids,
+            indices,
+            scores,
+            embedding_dir
+        )
+
+
+# 测试读取到重复候选索引时拒绝加载
+def test_load_duplicate_candidate_indices(candidate_data):
+    topic_ids,content_ids,indices,scores,embedding_dir=candidate_data
+
+    output_dir=save_candidates(
+        topic_ids,
+        content_ids,
+        indices,
+        scores,
+        embedding_dir
+    )
+
+    indices[0]=[0,0]
+    np.savez_compressed(
+        output_dir/"candidates.npz",
+        topic_ids=np.asarray(topic_ids,dtype=np.str_),
+        content_ids=np.asarray(content_ids,dtype=np.str_),
+        topk_indices=indices,
+        topk_scores=scores
+    )
+
+    with pytest.raises(ValueError,match="候选索引存在重复值"):
+        load_candidates(output_dir)
+
+
 # 测试相似度分数存在非法数值
 def test_invalid_candidate_scores(candidate_data):
     topic_ids,content_ids,indices,scores,embedding_dir=candidate_data
