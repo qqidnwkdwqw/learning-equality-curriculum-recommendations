@@ -137,7 +137,7 @@ def _parse_correlations(
         topic_to_content_ids[topic_id]=content_list
     return topic_to_content_ids
 
-# 按照不同语种划分训练集和测试集（样本数大于1的语种尽量分布在两个集合中）
+# 按照不同语种划分 development 和 validation（样本数大于1的语种尽量分布在两个集合中）
 def _split_topics_by_language(
     topics: pd.DataFrame,
     labeled_topic_ids: list[str],  # 有标签的topic_id
@@ -165,16 +165,16 @@ def _split_topics_by_language(
         if count==1:
             development_ids.extend(ids)
             continue
-        # 测试集样本数
+        # 验证集样本数
         validation_count=round(count*validation_ratio)
-        # 规定训练集和测试集至少一个样本
-        validation_count=max(1,validation_count)  # 测试集下限为1
-        validation_count=min(count-1,validation_count)  # 测试集上限为count-1
+        # 规定 development 和 validation 至少各有一个样本
+        validation_count=max(1,validation_count)  # 验证集下限为1
+        validation_count=min(count-1,validation_count)  # 验证集上限为count-1
 
         validation_ids.extend(ids[:validation_count])  # 验证集
         development_ids.extend(ids[validation_count:])
 
-    # 训练集和测试集分别再次打乱，避免最终 ID 列表按语言排列
+    # development 和 validation 分别再次打乱，避免最终 ID 列表按语言排列
     rng.shuffle(development_ids)
     rng.shuffle(validation_ids)
 
@@ -265,7 +265,7 @@ def load_competition_data(
     topics_by_id=topics.set_index("id",drop=False)  # 保留主键
     contents_by_id=contents.set_index("id",drop=False)
 
-     # 按语言划分训练集和测试集
+     # 按语言划分 development 和 validation
     development_ids, validation_ids=_split_topics_by_language(topics,labeled_topic_ids,validation_ratio,random_seed)
     return CompetitionData(
         topics=topics,
