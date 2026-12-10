@@ -37,6 +37,11 @@ def candidate_data(tmp_path):
     metadata={
         "model_name":"test-model",
         "model_revision":"revision",
+        "max_seq_length":512,
+        "normalize_embeddings":True,
+        "topic_prefix":"query: ",
+        "content_prefix":"passage: ",
+        "dimension":384,
         "topic_count":2,
         "content_count":4
     }
