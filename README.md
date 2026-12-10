@@ -1,12 +1,12 @@
 # Learning Equality — Curriculum Recommendations
 
-> 独立的 Kaggle 比赛项目：实现 Topic 与 Content 的语义检索基线，并验证具有通用价值的算法改进。
+> 独立的 Kaggle 比赛项目：构建 Topic 到 Content 的多语言语义检索基线，并通过固定验证集评估召回效果。
 
 ## 项目用途
 
-本仓库用于参加 **Kaggle — Learning Equality: Curriculum Recommendations**。比赛任务是根据 Topic 的主题信息，从 Content 学习资源中检索相关内容。
+本仓库用于参加 **Kaggle — Learning Equality: Curriculum Recommendations**。任务是根据课程 Topic 的主题信息，从 Content 学习资源库中检索相关资源。
 
-比赛代码独立开发，不直接依赖原多模态项目。先在本仓库实现并验证算法；只有经过实验确认有效、且具有通用价值的改进，才考虑迁移回原项目。
+比赛代码独立开发，不直接依赖原多模态项目。先在本仓库实现和验证算法；只有经过对照实验确认有效、且具有通用价值的改进，才考虑迁移回原项目。
 
 ## 相关项目
 
@@ -16,75 +16,154 @@
 | 本比赛仓库 | https://github.com/qqidnwkdwqw/learning-equality-curriculum-recommendations |
 | Kaggle 比赛 | https://www.kaggle.com/competitions/learning-equality-curriculum-recommendations |
 
-## 当前基线实现
+## 当前实现状态
 
-| 模块 | 核心文件 | 功能 |
-|---|---|---|
-| 数据加载 | `src/data/data_loader.py` | 读取 CSV、基础校验、整理关联标签、划分训练集和测试集 |
-| 文本构建 | `src/data/text_builder.py` | 拼接 Topic 和 Content 字段；Topic 自身文本为空时使用祖先层级补充上下文 |
-| Embedding 配置 | `configs/embedding.toml`、`src/retrieval/embedding_config.py` | 集中管理模型、编码和存储参数 |
-| Embedding 编码 | `src/retrieval/embedding.py` | 加载多语言模型，批量计算 Topic 和 Content 向量 |
-| Embedding 存储 | `src/retrieval/embedding_store.py` | 保存和读取向量矩阵、ID 及元数据 |
-| 流程入口 | `src/retrieval/build_embeddings.py` | 串联数据加载、文本构建、向量计算和存储 |
+| 阶段 | 核心文件 | 当前功能 | 状态 |
+|---|---|---|---|
+| 数据加载 | `src/data/data_loader.py` | 读取 CSV、校验字段和 ID、解析 Topic-Content 关联、按语言划分有标签 Topic | 已实现 |
+| 文本构建 | `src/data/text_builder.py` | 构建 Topic 和 Content 文本；空文本 Topic 使用祖先层级补充上下文 | 已实现 |
+| Embedding 配置 | `configs/embedding.toml`、`src/retrieval/embedding_config.py` | 管理模型、编码和存储参数 | 已实现 |
+| Embedding 编码 | `src/retrieval/embedding.py` | 加载多语言模型，批量计算 Topic 和 Content 向量 | 已实现 |
+| Embedding 存储 | `src/retrieval/embedding_store.py` | 保存和读取向量矩阵、ID 与元数据 | 已实现 |
+| 相似度计算 | `src/retrieval/similarity.py` | 分批计算 Topic 与全部 Content 的点积相似度，并提取 Top-K | 已实现 |
+| 候选结果存储 | `src/retrieval/candidate_store.py` | 保存和读取候选索引、分数、ID 与元数据 | 已实现 |
+| 候选生成入口 | `src/retrieval/build_candidates.py` | 加载 Embedding、计算 Top-K 并保存候选结果 | 已实现 |
+| 指标计算 | `src/retrieval/evaluation.py` | 计算 F2、Precision、Recall、MRR 和 nDCG | 已实现 |
+| 评估入口 | `src/retrieval/run_evaluation.py` | 加载固定验证集和候选结果，计算并保存评估指标 | 已实现 |
+| Kaggle 提交 | 尚未实现 | 按官方测试输入生成并校验 `submission.csv` | 待实现 |
 
-当前配置使用 `intfloat/multilingual-e5-small`，固定模型 revision，CPU 运行，批量编码并进行 L2 归一化。具体参数以 `configs/embedding.toml` 为准。
+**当前 Baseline 已具备从原始数据到验证集检索指标的代码链路。** 这表示模块和执行入口已经实现，不代表本地全量数据已经成功运行，也不代表已经得到可报告的真实评估成绩。实际运行结果以本地生成的文件和日志为准。
 
-**已经实现：** 数据加载、文本构建、Embedding 配置、批量编码、矩阵存储和统一执行入口。
-
-**尚未实现：** Topic 与 Content 相似度计算、Top-K 候选召回、评估指标计算和 Kaggle 提交文件生成。完整模块关系和函数接口见[基线实现与模块接口](docs/基线实现与模块接口.md)。
+当前配置使用 `intfloat/multilingual-e5-small`，固定模型 revision，CPU 运行，批量编码并进行 L2 归一化。具体参数以 `configs/embedding.toml` 为准。候选生成参数 `TOP_K=300`、`BATCH_SIZE=64` 定义在 `src/retrieval/build_candidates.py` 中。
 
 ## 快速运行
 
-在项目根目录、已安装项目依赖的 Conda 环境中执行。
+### 1. 准备数据
+
+将 Kaggle 提供的原始 CSV 放入项目根目录的 `data/raw/`：
+
+```text
+data/raw/
+├── topics.csv
+├── content.csv
+├── correlations.csv
+└── sample_submission.csv
+```
 
 检查原始数据：
 
-~~~powershell
+```powershell
 python scripts/inspect_data.py
 python scripts/profile_data.py
-~~~
+```
 
-运行全部单元测试：
+### 2. 运行单元测试
 
-~~~powershell
+```powershell
 python -m pytest -v
-~~~
+```
 
-计算并保存 Topic、Content Embedding：
+测试通过后再运行后续全量流程。测试文件分别覆盖数据加载、文本构建、Embedding 配置与编码、向量存储、相似度计算、候选存储和评估逻辑。
 
-~~~powershell
+### 3. 计算并保存 Embedding
+
+```powershell
 python -m src.retrieval.build_embeddings
-~~~
+```
 
-首次运行可能需要下载模型。生成的向量文件保存在 `data/processed/embeddings/` 下；整个 `data/` 目录已加入 `.gitignore`，不会随普通 Git 提交上传。
+首次运行可能需要下载模型。生成的 Topic、Content 向量及元数据保存在：
+
+```text
+data/processed/embeddings/模型名称--模型revision/
+├── topic_embeddings.npz
+├── content_embeddings.npz
+└── metadata.json
+```
+
+### 4. 计算相似度并生成 Top-K 候选
+
+```powershell
+python -m src.retrieval.build_candidates
+```
+
+当前默认对每条 Topic 保留相似度最高的 300 个 Content。相似度计算按 Topic 批次执行，每批与全部 Content 向量计算点积，不创建完整的 Topic × Content 分数矩阵。
+
+候选结果保存在：
+
+```text
+data/processed/candidates/模型名称--模型revision/
+├── candidates.npz
+└── metadata.json
+```
+
+### 5. 运行验证集评估
+
+```powershell
+python -m src.retrieval.run_evaluation
+```
+
+评估入口使用 `data_loader.py` 按语言划分出的验证集，读取已经保存的候选结果，计算 K=5、10、20、50、100、300 时的 F2、Precision、Recall、MRR 和 nDCG。
+
+结果保存在：
+
+```text
+data/processed/evaluation/模型名称--模型revision/
+└── validation_metrics.json
+```
+
+注意：这里的 validation 是从本地有标签 Topic 中划分出的验证子集，不是 Kaggle 隐藏测试集。当前评估用于比较固定 Top-K 候选数量下的检索效果。
+
+## 当前 Baseline 的边界
+
+已经实现的内容：
+
+- 数据读取、校验和有标签 Topic 的语言分组划分。
+- Topic、Content 文本构建和多语言 Embedding 编码。
+- 向量矩阵与元数据持久化。
+- 分批相似度计算和固定 Top-K 候选生成。
+- 候选结果持久化。
+- 固定验证集上的 F2、Precision、Recall、MRR 和 nDCG 计算。
+
+尚未实现或尚未验证的内容：
+
+- 根据相似度阈值或自适应策略，为不同 Topic 输出不同数量的候选。
+- BM25、稀疏检索、混合召回和重排。
+- 多模型、多参数的系统化对照实验与消融实验。
+- Kaggle 隐藏测试集推理及官方格式的 `submission.csv` 生成。
+- 当前 Embedding 模型和召回方案相对于其他方案的效果优势。
+
+不要把“模块已经实现”写成“算法效果已经验证”。模型、字段、Top-K 和候选策略的优劣，需要以固定验证集上的实际对照结果为依据。
 
 ## 文档
 
 | 文档 | 内容 |
 |---|---|
-| [基线实现与模块接口](docs/基线实现与模块接口.md) | 总体流程图、模块调用关系、核心函数参数与返回值、运行方式 |
-| [数据分析与基线决策](docs/数据分析与基线决策.md) | 原始数据统计，以及这些统计如何指导字段、语言、模型和计算方案 |
-| [原多模态项目算法改进记录](docs/原多模态项目算法改进记录.md) | 记录经过实验验证、准备迁移回原项目的模块改进 |
-| [问题排查记录](docs/问题排查记录.md) | 记录已定位问题的现象、原因和解决方式 |
+| [基线实现与模块接口](docs/基线实现与模块接口.md) | 当前完整执行链、模块职责、函数参数与返回值、调用关系、运行方式 |
+| [数据分析与基线决策](docs/数据分析与基线决策.md) | 原始数据统计、字段选择、语言分析、内存估算及当前方案的实现状态 |
+| [检索评估流程与指标说明](docs/检索评估流程与指标说明.md) | 候选索引还原、F2、Precision、Recall、MRR、nDCG 的计算过程和评估边界 |
+| [原多模态项目算法改进记录](docs/原多模态项目算法改进记录.md) | 记录经过实验验证、具有迁移价值的模块改进 |
+| [问题排查记录](docs/问题排查记录.md) | 记录已定位问题的现象、原因、处理办法和验证命令 |
 
 ## 项目协作原则
 
 - 两个仓库独立运行、独立管理依赖，不建立本地路径依赖。
-- 尽量保持模块职责、输入输出设计和代码风格一致。
+- 保持模块职责清晰，通过输入输出接口衔接，不把不同阶段的逻辑堆进单个文件。
 - 比赛中的新模块先在本仓库实现和测试。
-- 通过固定训练集和测试集完成对照实验后，再决定是否迁移。
-- 比赛专用的数据处理、训练集/测试集划分和提交逻辑留在本仓库。
+- 使用固定的数据划分和评估口径进行对照实验，再决定是否迁移。
+- 比赛专用的数据处理、训练集/验证集划分和提交逻辑留在本仓库。
 - 原多模态项目的改进记录只写实际验证过的改动，不维护日常进度表。
+- 数据、Embedding、候选矩阵和评估输出属于本地生成产物，不提交到 GitHub。
 
 ## 仓库结构
 
-~~~text
+```text
 learning-equality-curriculum-recommendations/
 ├── configs/
 │   └── embedding.toml
 ├── docs/
 │   ├── 基线实现与模块接口.md
 │   ├── 数据分析与基线决策.md
+│   ├── 检索评估流程与指标说明.md
 │   ├── 原多模态项目算法改进记录.md
 │   └── 问题排查记录.md
 ├── scripts/
@@ -96,17 +175,26 @@ learning-equality-curriculum-recommendations/
 │   │   └── text_builder.py
 │   └── retrieval/
 │       ├── build_embeddings.py
+│       ├── build_candidates.py
+│       ├── run_evaluation.py
 │       ├── embedding.py
 │       ├── embedding_config.py
-│       └── embedding_store.py
+│       ├── embedding_store.py
+│       ├── similarity.py
+│       ├── candidate_store.py
+│       └── evaluation.py
 ├── tests/
 │   ├── test_data_loader.py
 │   ├── test_text_builder.py
 │   ├── test_embedding_config.py
 │   ├── test_embedding.py
-│   └── test_embedding_store.py
+│   ├── test_embedding_store.py
+│   ├── test_similarity.py
+│   ├── test_candidate_store.py
+│   ├── test_evaluation.py
+│   └── test_run_evaluation.py
 ├── .gitignore
 └── README.md
-~~~
+```
 
-本地原始数据放在 `data/raw/`，生成的向量放在 `data/processed/`。这两个目录均不提交到 GitHub。
+本地原始数据放在 `data/raw/`，生成的 Embedding、候选结果和评估结果放在 `data/processed/`。这些数据目录均加入 `.gitignore`，不随普通 Git 提交上传。
