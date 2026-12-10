@@ -74,7 +74,7 @@ python scripts/profile_data.py
 python -m pytest -v
 ```
 
-`tests/test_evaluation.py` 中的 Git 合并冲突标记已经清理，评估指标测试也已整理，并修正了 nDCG 的期望值；同时补充了候选重复索引、Embedding 编码配置一致性和候选来源配置校验。**这些修改尚未运行验证**，因此目前不能宣称全量 pytest 通过。
+`tests/test_evaluation.py` 中的 Git 合并冲突标记已经清理，评估指标测试也已整理，并修正了 nDCG 的期望值；同时补充了候选重复索引、Embedding 编码配置一致性、候选来源配置和候选 ID 顺序校验。**这些修改尚未运行验证**，因此目前不能宣称全量 pytest 通过。
 
 ### 3. 计算并保存 Embedding
 
