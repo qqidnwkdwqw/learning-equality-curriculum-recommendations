@@ -36,6 +36,17 @@
 
 当前配置使用 `intfloat/multilingual-e5-small`，固定模型 revision，CPU 运行，批量编码并进行 L2 归一化。具体参数以 `configs/embedding.toml` 为准。候选生成参数 `TOP_K=300`、`BATCH_SIZE=64` 定义在 `src/retrieval/build_candidates.py` 中。
 
+## 环境准备
+
+- Python 3.11 或更高版本（项目使用标准库 `tomllib` 读取 TOML 配置）。
+- 安装项目运行和测试依赖：
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+`requirements.txt` 列出直接依赖，但暂未锁定完整传递依赖版本；完成首次验证后，再根据实际可用环境生成锁定文件，以提高跨机器复现能力。
+
 ## 快速运行
 
 ### 1. 准备数据
@@ -63,7 +74,7 @@ python scripts/profile_data.py
 python -m pytest -v
 ```
 
-**当前仓库有一项尚未解决的测试文件问题：** `tests/test_evaluation.py` 中仍保留 Git 合并冲突标记，文件内还同时存在两套测试内容。Python 无法正常解析该文件，因此在修复前不能将全量 pytest 视为可通过。具体现象和处理要求见[问题排查记录](docs/问题排查记录.md)中的第 002 项。
+`tests/test_evaluation.py` 中的 Git 合并冲突标记已经清理，评估指标测试也已整理，并修正了 nDCG 的期望值；同时补充了候选存储对重复索引的检查测试。**这些修改尚未运行验证**，因此目前不能宣称全量 pytest 通过。
 
 ### 3. 计算并保存 Embedding
 
@@ -193,6 +204,7 @@ learning-equality-curriculum-recommendations/
 │   ├── test_candidate_store.py
 │   ├── test_evaluation.py
 │   └── test_run_evaluation.py
+├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
