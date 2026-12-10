@@ -63,7 +63,7 @@ python scripts/profile_data.py
 python -m pytest -v
 ```
 
-测试通过后再运行后续全量流程。测试文件分别覆盖数据加载、文本构建、Embedding 配置与编码、向量存储、相似度计算、候选存储和评估逻辑。
+**当前仓库有一项尚未解决的测试文件问题：** `tests/test_evaluation.py` 中仍保留 Git 合并冲突标记，文件内还同时存在两套测试内容。Python 无法正常解析该文件，因此在修复前不能将全量 pytest 视为可通过。具体现象和处理要求见[问题排查记录](docs/问题排查记录.md)中的第 002 项。
 
 ### 3. 计算并保存 Embedding
 
