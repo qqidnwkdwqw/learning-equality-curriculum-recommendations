@@ -57,11 +57,13 @@ def test_evaluate_retrieval_metrics(evaluation_data):
     assert metrics["recall@2"]==pytest.approx(1/6)
     assert metrics["mrr@2"]==pytest.approx(0.5)
 
-    ideal_dcg_t1=1+1/np.log2(3)+1/np.log2(4)
-    expected_ndcg_t1_k2=1/ideal_dcg_t1
+    ideal_dcg_t1_k2=1+1/np.log2(3)
+    expected_ndcg_t1_k2=1/ideal_dcg_t1_k2
     assert metrics["ndcg@2"]==pytest.approx(
         expected_ndcg_t1_k2/2
     )
+
+    ideal_dcg_t1=ideal_dcg_t1_k2+1/np.log2(4)
 
     # K=3：t1 命中两个，t2 在第 3 位命中一个
     assert metrics["f2@3"]==pytest.approx(29/42)
