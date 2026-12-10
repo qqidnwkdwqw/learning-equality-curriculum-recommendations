@@ -1,4 +1,3 @@
-
 # 加载候选结果，评估测试集检索效果，并保存评估结果
 
 import json
@@ -9,7 +8,7 @@ from src.retrieval.candidate_store import load_candidates
 from src.retrieval.evaluation import evaluate_retrieval
 
 
-# 测试集划分配置
+# 数据集划分配置
 VALIDATION_RATIO=0.2
 RANDOM_SEED=42
 
@@ -111,6 +110,7 @@ def main():
         "validation_ratio":VALIDATION_RATIO,
         "random_seed":RANDOM_SEED,
         "topic_count":results["topic_count"],
+        "candidate_top_k":candidates["metadata"]["top_k"],
         "k_values":list(K_VALUES),
         "metrics":results["metrics"]
     }
