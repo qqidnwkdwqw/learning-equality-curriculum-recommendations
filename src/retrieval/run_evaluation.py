@@ -16,7 +16,7 @@ RANDOM_SEED=42
 K_VALUES=(5,10,20,50,100,300)
 
 
-# 使用测试集真实关联评估候选结果
+# 使用验证集真实关联评估候选结果
 def evaluate_validation_set(
     candidates: dict,
     topic_to_content_ids: dict[str,list[str]],
@@ -42,7 +42,7 @@ def main():
     data_dir=root_dir/"data"/"raw"
     config_path=root_dir/"configs"/"embedding.toml"
 
-    # 加载比赛数据，获取测试集 ID 和真实关联标签
+    # 加载比赛数据，获取验证集 ID 和真实关联标签
     print("正在加载比赛数据...")
     data=load_competition_data(
         data_dir,
@@ -70,11 +70,11 @@ def main():
     candidates=load_candidates(candidate_dir)
 
     print(f"训练集 Topic 数量：{len(data.development_topic_ids)}")
-    print(f"测试集 Topic 数量：{len(data.validation_topic_ids)}")
+    print(f"验证集 Topic 数量：{len(data.validation_topic_ids)}")
     print(f"Content 数量：{len(candidates['content_ids'])}")
     print(f"候选数量：{candidates['metadata']['top_k']}")
 
-    # 评估测试集
+    # 评估验证集
     print("\n正在评估检索效果...")
     results=evaluate_validation_set(
         candidates,
@@ -84,7 +84,7 @@ def main():
     )
 
     # 输出评估结果
-    print("\n测试集评估完成！")
+    print("\n验证集评估完成！")
     print(f"参与评估的 Topic 数量：{results['topic_count']}")
 
     print("\n评估指标：")
