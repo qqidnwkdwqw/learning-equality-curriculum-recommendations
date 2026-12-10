@@ -130,6 +130,19 @@ def load_embeddings(
     if metadata["model_revision"]!=config.model.revision:
         raise ValueError("Embedding 模型版本与当前配置不一致。")
 
+    # 检查会改变 Embedding 内容的编码配置，避免误用旧向量
+    expected_settings={
+        "max_seq_length":config.model.max_seq_length,
+        "normalize_embeddings":config.encoding.normalize_embeddings,
+        "topic_prefix":config.encoding.topic_prefix,
+        "content_prefix":config.encoding.content_prefix
+    }
+    for key,expected_value in expected_settings.items():
+        if metadata.get(key)!=expected_value:
+            raise ValueError(
+                f"Embedding 元数据中的 {key} 与当前配置不一致。"
+            )
+
     # 读取 Topic 和 Content 的ids列表和embedding向量
     results={}
     file_map={
