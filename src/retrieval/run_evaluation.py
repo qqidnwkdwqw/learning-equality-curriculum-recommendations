@@ -1,4 +1,4 @@
-# 加载候选结果，评估测试集检索效果，并保存评估结果
+# 加载候选结果，评估验证集检索效果，并保存评估结果
 
 import json
 from pathlib import Path
