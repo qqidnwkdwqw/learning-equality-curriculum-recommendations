@@ -1,0 +1,5 @@
+# Python 3.11+
+numpy
+pandas
+sentence-transformers
+pytest
