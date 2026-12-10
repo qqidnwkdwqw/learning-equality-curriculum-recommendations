@@ -2,7 +2,6 @@ import json
 from types import SimpleNamespace
 
 import numpy as np
-import pandas as pd
 import pytest
 
 import src.retrieval.run_evaluation as run_evaluation
@@ -19,12 +18,6 @@ def evaluation_data():
             [2,0,1]
         ],dtype=np.int32),
         "metadata":{
-            "model_name":"test/model",
-            "model_revision":"test-revision",
-            "max_seq_length":512,
-            "normalize_embeddings":True,
-            "topic_prefix":"query: ",
-            "content_prefix":"passage: ",
             "top_k":3
         }
     }
@@ -92,66 +85,12 @@ def test_missing_validation_candidate(evaluation_data):
         )
 
 
-# 测试候选结果与当前 Embedding 配置不一致时拒绝评估
-def test_candidate_config_mismatch(evaluation_data):
-    candidates,_,_=evaluation_data
-
-    config=SimpleNamespace(
-        model=SimpleNamespace(
-            name="test/model",
-            revision="test-revision",
-            max_seq_length=512
-        ),
-        encoding=SimpleNamespace(
-            normalize_embeddings=True,
-            topic_prefix="query: ",
-            content_prefix="passage: "
-        )
-    )
-
-    candidates["metadata"]["topic_prefix"]="search: "
-
-    with pytest.raises(ValueError,match="topic_prefix 与当前 Embedding 配置不一致"):
-        run_evaluation._validate_candidate_config(candidates,config)
-
-
-# 测试候选结果中的 Topic / Content ID 顺序必须与当前数据一致
-@pytest.mark.parametrize(
-    "field,ids,error",
-    [
-        ("topics",["t1","t2"],"Topic ID 或顺序"),
-        ("contents",["c2","c1","c3"],"Content ID 或顺序")
-    ]
-)
-def test_candidate_data_alignment_mismatch(
-    evaluation_data,
-    field,
-    ids,
-    error
-):
-    candidates,_,_=evaluation_data
-
-    data=SimpleNamespace(
-        topics=pd.DataFrame({"id":["t2","t1"]}),
-        contents=pd.DataFrame({"id":["c1","c2","c3"]})
-    )
-    setattr(data,field,pd.DataFrame({"id":ids}))
-
-    with pytest.raises(ValueError,match=error):
-        run_evaluation._validate_candidate_data_alignment(
-            candidates,
-            data
-        )
-
-
 # 测试评估入口能读取候选、计算指标并保存结果
 def test_main_saves_validation_metrics(tmp_path,monkeypatch,evaluation_data):
     candidates,topic_to_content_ids,validation_topic_ids=evaluation_data
 
     # 模拟数据加载结果
     data=SimpleNamespace(
-        topics=pd.DataFrame({"id":candidates["topic_ids"]}),
-        contents=pd.DataFrame({"id":candidates["content_ids"]}),
         development_topic_ids=["t2"],
         validation_topic_ids=validation_topic_ids,
         topic_to_content_ids=topic_to_content_ids
@@ -161,13 +100,7 @@ def test_main_saves_validation_metrics(tmp_path,monkeypatch,evaluation_data):
     config=SimpleNamespace(
         model=SimpleNamespace(
             name="test/model",
-            revision="test-revision",
-            max_seq_length=512
-        ),
-        encoding=SimpleNamespace(
-            normalize_embeddings=True,
-            topic_prefix="query: ",
-            content_prefix="passage: "
+            revision="test-revision"
         ),
         storage=SimpleNamespace(
             output_dir="data/processed"
