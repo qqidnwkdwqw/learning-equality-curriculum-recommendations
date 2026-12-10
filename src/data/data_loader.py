@@ -17,7 +17,7 @@ class CompetitionData:
     labeled_topic_ids: list[str]
     # correlations 中不存在的topic的id列表
     unlabeled_topic_ids: list[str]
-    # 训练集和测试集的id列表
+    # development 和 validation 的 Topic ID 列表
     development_topic_ids: list[str]
     validation_topic_ids: list[str]
 
@@ -153,7 +153,7 @@ def _split_topics_by_language(
     # 只考虑有标签的topic_id
     labeled_topics=topics[topics["id"].isin(labeled_topic_ids)]
     development_ids = []  # 训练集
-    validation_ids = []  # 测试集
+    validation_ids = []  # 验证集
 
     # 按语种划分(第一个量表示对应语言，用不上故写为_,第二个量group为该语言对应的所有条目，依旧为pandas.DataFrame)
     for _,group in labeled_topics.groupby("language",sort=True):
@@ -171,7 +171,7 @@ def _split_topics_by_language(
         validation_count=max(1,validation_count)  # 测试集下限为1
         validation_count=min(count-1,validation_count)  # 测试集上限为count-1
 
-        validation_ids.extend(ids[:validation_count])  # 测试集
+        validation_ids.extend(ids[:validation_count])  # 验证集
         development_ids.extend(ids[validation_count:])
 
     # 训练集和测试集分别再次打乱，避免最终 ID 列表按语言排列
