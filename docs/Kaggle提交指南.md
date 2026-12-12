@@ -63,7 +63,7 @@ data/processed/kaggle_bundle/kaggle_source_bundle.zip
 
 ## 3. 创建 Kaggle 输入 Dataset
 
-在 Kaggle 网页端创建一个 Private Dataset，只上传：
+在 Kaggle 网页端创建一个 Private Dataset，只上传本地生成的：
 
 ```text
 kaggle_source_bundle.zip
@@ -78,7 +78,12 @@ kaggle_source_bundle.zip
 创建 Notebook 时添加两个输入：
 
 1. 比赛数据集：Learning Equality - Curriculum Recommendations。
-2. 刚创建的源码 Dataset：包含 `kaggle_source_bundle.zip`。
+2. 刚创建的源码 Dataset：由 `kaggle_source_bundle.zip` 上传生成。
+
+注意：Kaggle 的 Dataset 输入面板可能直接展示 ZIP 内展开的 `src/`、`README.txt`、`manifest.json` 和 `submission_metadata.json`，不一定显示原始 ZIP 文件名。这是可接受的挂载形式，不需要重新上传。Notebook 会自动识别两种情况：
+
+- Dataset 中直接存在 `src/`、`manifest.json` 和 `submission_metadata.json`：直接使用展开目录。
+- Dataset 中存在 `kaggle_source_bundle.zip`：解压到 `/kaggle/working/` 后使用。
 
 仓库提供了 Notebook 模板：
 
@@ -86,7 +91,7 @@ kaggle_source_bundle.zip
 notebooks/kaggle_submission.ipynb
 ```
 
-模板会自动定位两个输入，不要求把个人 Dataset slug 写死。运行时解压源码包、核对 manifest 和元数据哈希，然后调用项目正式入口：
+模板会自动定位两个输入，不要求把个人 Dataset slug 写死。运行时识别源码 Dataset 的实际挂载形式，核对 manifest、元数据和源码哈希，然后调用项目正式入口：
 
 ```python
 from src.retrieval.kaggle_inference import main
