@@ -152,7 +152,6 @@ def main(threads: int = 8, depth: int = 300, batch_size: int = 128,
     if include_text:
         field_specs.update({
             "title_text": ("title", "text"),
-            "title_description_text": ("title_description", "text"),
         })
 
     input_files = [
@@ -282,7 +281,6 @@ def main(threads: int = 8, depth: int = 300, batch_size: int = 128,
                     "description_title": 0.25,
                     "description_description": 0.125,
                     "title_text": weight,
-                    "title_description_text": weight * 0.5,
                 }
 
         for weight in (0.05, 0.1, 0.25):
