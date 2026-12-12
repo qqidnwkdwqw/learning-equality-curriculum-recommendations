@@ -196,6 +196,14 @@ def main(threads: int = 8, depth: int = 300, batch_size: int = 128,
 
     def record(name: str, ranking: Ranking):
         result = evaluate_ranking(ranking, relevant, dev_count)
+        valid = (ranking.indices >= 0) & np.isfinite(ranking.scores)
+        lexical_hits = valid & (ranking.scores > 0)
+        result["candidate_topic_coverage"] = float(
+            np.mean(np.any(lexical_hits, axis=1))
+        )
+        result["no_lexical_match_topic_count"] = int(
+            np.count_nonzero(~np.any(lexical_hits, axis=1))
+        )
         results[name] = result
         print(
             f"{name}: "
