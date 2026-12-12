@@ -1,0 +1,298 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.retrieval.submission import (
+    calibrate_similarity_threshold,
+    evaluate_similarity_threshold,
+    build_submission_dataframe,
+    save_submission
+)
+from src.retrieval.build_submission import (
+    parse_args,
+    select_threshold_mode
+)
+
+
+# 构造模拟候选数据
+@pytest.fixture
+def candidates():
+
+    return {
+        "topic_ids": ["t1", "t2", "t3"],
+
+        "content_ids": ["c1", "c2", "c3", "c4"],
+
+        "topk_indices": np.array([
+            [0, 1, 2],
+            [1, 2, 3],
+            [2, 0, 1]
+        ], dtype=np.int32),
+
+        "topk_scores": np.array([
+            [0.95, 0.80, 0.40],
+            [0.90, 0.70, 0.20],
+            [0.85, 0.60, 0.30]
+        ], dtype=np.float32)
+    }
+
+
+# 构造真实关联标签
+@pytest.fixture
+def labels():
+
+    return {
+        "t1": ["c1", "c2"],
+        "t2": ["c2", "c4"],
+        "t3": ["c4"]
+    }
+
+
+# 测试提交顺序和 Topic ID 映射
+def test_build_submission_order(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["t2", "t1"],
+        "content_ids": ["", ""]
+    })
+
+    result = build_submission_dataframe(
+        sample,
+        candidates,
+        score_threshold=0.75
+    )
+
+    assert result["topic_id"].tolist() == ["t2", "t1"]
+
+    assert result["content_ids"].tolist() == [
+        "c2",
+        "c1 c2"
+    ]
+
+
+# 测试超过阈值的候选全部被过滤时保留一个结果
+def test_minimum_candidate(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["t2"],
+        "content_ids": [""]
+    })
+
+    result = build_submission_dataframe(
+        sample,
+        candidates,
+        score_threshold=2.0,
+        min_candidates=1
+    )
+
+    assert result.loc[0, "content_ids"] == "c2"
+
+
+# 测试开发集阈值搜索
+def test_calibrate_threshold(candidates, labels):
+
+    result = calibrate_similarity_threshold(
+        candidates,
+        labels,
+        development_topic_ids=["t1", "t2"],
+        threshold_grid_size=101
+    )
+
+    assert np.isfinite(result["threshold"])
+    assert 0.0 <= result["development_f2"] <= 1.0
+    assert result["topic_count"] == 2
+
+
+# 测试固定阈值评估
+def test_evaluate_threshold(candidates, labels):
+
+    result = evaluate_similarity_threshold(
+        candidates,
+        labels,
+        target_topic_ids=["t1", "t2"],
+        threshold=0.75
+    )
+
+    assert result["topic_count"] == 2
+    assert 0.0 <= result["mean_f2"] <= 1.0
+
+
+# 测试提交 Topic 不存在于候选结果
+def test_missing_topic(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["unknown"],
+        "content_ids": [""]
+    })
+
+    with pytest.raises(ValueError, match="缺少提交 Topic"):
+
+        build_submission_dataframe(
+            sample,
+            candidates,
+            score_threshold=0.5
+        )
+
+
+# 测试提交模板存在重复 Topic
+def test_duplicate_submission_topic(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["t1", "t1"],
+        "content_ids": ["", ""]
+    })
+
+    with pytest.raises(ValueError, match="重复 ID"):
+
+        build_submission_dataframe(
+            sample,
+            candidates,
+            score_threshold=0.5
+        )
+
+
+# 测试候选分数没有降序排列
+def test_unsorted_candidate_scores(candidates):
+
+    candidates["topk_scores"][0] = [
+        0.4, 0.8, 0.95
+    ]
+
+    sample = pd.DataFrame({
+        "topic_id": ["t1"],
+        "content_ids": [""]
+    })
+
+    with pytest.raises(ValueError, match="降序排列"):
+
+        build_submission_dataframe(
+            sample,
+            candidates,
+            score_threshold=0.5
+        )
+
+
+# 测试非法预测数量范围
+def test_invalid_candidate_limits(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["t1"],
+        "content_ids": [""]
+    })
+
+    with pytest.raises(ValueError, match="预测数量范围"):
+
+        build_submission_dataframe(
+            sample,
+            candidates,
+            score_threshold=0.5,
+            min_candidates=4
+        )
+
+
+# 测试 CSV 保存格式
+def test_save_submission(tmp_path):
+
+    submission = pd.DataFrame({
+        "topic_id": ["t1", "t2"],
+        "content_ids": ["c1 c2", "c3"]
+    })
+
+    output_path = tmp_path / "submission.csv"
+
+    result_path = save_submission(
+        submission,
+        output_path
+    )
+
+    assert result_path.is_file()
+
+    loaded = pd.read_csv(
+        result_path,
+        dtype=str
+    )
+
+    assert loaded.columns.tolist() == [
+        "topic_id",
+        "content_ids"
+    ]
+
+    assert loaded["topic_id"].tolist() == [
+        "t1", "t2"
+    ]
+
+    assert loaded["content_ids"].tolist() == [
+        "c1 c2", "c3"
+    ]
+
+
+
+
+# 测试高阈值下允许零预测
+def test_threshold_can_produce_empty_predictions(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["t1", "t2"],
+        "content_ids": ["", ""]
+    })
+
+    result = build_submission_dataframe(
+        sample,
+        candidates,
+        score_threshold=1.0
+    )
+
+    assert result["content_ids"].tolist() == ["", ""]
+
+
+# 测试零预测时 F2 和预测数量统计
+def test_zero_prediction_evaluation(candidates, labels):
+
+    result = evaluate_similarity_threshold(
+        candidates,
+        labels,
+        target_topic_ids=["t1", "t2"],
+        threshold=1.0
+    )
+
+    assert result["mean_f2"] == 0.0
+    assert result["mean_predicted_count"] == 0.0
+    assert result["zero_prediction_topic_count"] == 2
+
+
+# 测试手动阈值命令行参数
+def test_cli_manual_threshold():
+
+    args = parse_args(["--threshold", "0.72"])
+
+    assert select_threshold_mode(args) == ("manual", 0.72)
+
+
+# 测试自动阈值命令行参数
+def test_cli_auto_threshold():
+
+    args = parse_args(["--auto-threshold"])
+
+    assert select_threshold_mode(args) == ("auto", None)
+
+
+# 测试提交文件允许空 content_ids
+def test_save_submission_allows_empty_content_ids(tmp_path):
+
+    submission = pd.DataFrame({
+        "topic_id": ["t1", "t2"],
+        "content_ids": ["c1 c2", ""]
+    })
+
+    output_path = save_submission(
+        submission,
+        tmp_path / "submission.csv"
+    )
+
+    loaded = pd.read_csv(
+        output_path,
+        dtype=str,
+        keep_default_na=False
+    )
+
+    assert loaded["content_ids"].tolist() == ["c1 c2", ""]
