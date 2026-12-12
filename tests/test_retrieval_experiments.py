@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from src.retrieval import experiment_reranking
 from src.retrieval.retrieval_experiments import (
     Ranking, evaluate_ranking, hierarchy_vectors, reciprocal_rank_fusion,
     same_language_dense, title_bm25,
@@ -48,3 +49,35 @@ def test_development_selects_cutoff_and_missing_candidates_stay_empty():
     assert report["validation"]["mean_f2"] == 0.0
     assert report["validation"]["zero_prediction_ratio"] == 0.5
     assert report["validation_pool_recall"] == 0.5
+
+
+def test_reranker_scores_held_out_channels_and_refits_on_development(monkeypatch):
+    trained = []
+    scored = []
+
+    class Model:
+        def __init__(self, **kwargs):
+            pass
+
+        def fit(self, features, labels):
+            self.channels = set(features[:, 0])
+            trained.append(self.channels)
+            assert len(features) == len(labels)
+
+        def predict_proba(self, features):
+            target_channels = set(features[:, 0])
+            assert self.channels.isdisjoint(target_channels)
+            scored.append(target_channels)
+            positive = features[:, 1]
+            return np.column_stack((1 - positive, positive))
+
+    monkeypatch.setattr(experiment_reranking, "HistGradientBoostingClassifier", Model)
+    ranking = Ranking(np.tile([0, 1], (3, 1)), np.tile([0.9, 0.8], (3, 1)))
+    features = np.array([[[channel, 0.1], [channel, 0.9]] for channel in range(3)])
+    result = experiment_reranking.cross_fitted_ranking(
+        ranking, features, [{0}, {1}], np.array(["a", "b"])
+    )
+    assert {frozenset(group) for group in trained[:2]} == {frozenset({0}), frozenset({1})}
+    assert trained[-1] == {0, 1}
+    assert scored[-1] == {2}
+    assert result.indices.tolist() == [[1, 0], [1, 0], [1, 0]]

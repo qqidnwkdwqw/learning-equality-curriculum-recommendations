@@ -31,8 +31,9 @@
 | 指标计算 | `src/retrieval/evaluation.py` | 计算 F2、Precision、Recall、MRR 和 nDCG | 已实现 |
 | 评估入口 | `src/retrieval/run_evaluation.py` | 加载固定验证集和候选结果，计算并保存评估指标 | 已实现 |
 | Kaggle 提交 | `src/retrieval/submission.py`、`src/retrieval/build_submission.py` | 自动阈值选择、候选筛选、Validation 评估、官方格式 CSV 生成 | 已通过本地样例验证 |
+| 检索实验 | `src/retrieval/run_threshold_experiments.py`、`src/retrieval/run_retrieval_experiments.py` | 阈值、同语言召回、标题 BM25、RRF 和监督重排对照 | 已在固定 Development / Validation 划分运行 |
 
-**当前 Baseline 已具备从原始数据到验证集检索指标的代码链路。** 这表示模块和执行入口已经实现，不代表本地全量数据已经成功运行，也不代表已经得到可报告的真实评估成绩。实际运行结果以本地生成的文件和日志为准。
+**本地基线已完成固定验证集评估。** 对照指标、实验参数和模型版本详见 [实验设计与结果记录](docs/实验设计与结果记录.md)。
 
 当前配置使用 `intfloat/multilingual-e5-small`，固定模型 revision，CPU 运行，批量编码并进行 L2 归一化。具体参数以 `configs/embedding.toml` 为准。候选生成参数 `TOP_K=300`、`BATCH_SIZE=64` 定义在 `src/retrieval/build_candidates.py` 中。
 
@@ -157,7 +158,7 @@ data/processed/submission/模型名称--模型revision/
 
 尚未实现或尚未验证的内容：
 
-- BM25、稀疏检索、混合召回和重排。
+- 将同语言、BM25、混合召回和重排实验接入 Kaggle 推理。
 - 多模型、多参数的系统化对照实验与消融实验。
 - 当前 Embedding 模型和召回方案相对于其他方案的效果优势。
 - Kaggle Notebook 环境适配和线上提交验证。
@@ -236,6 +237,17 @@ learning-equality-curriculum-recommendations/
 ## 实验与 Kaggle 提交
 
 - [实验设计与结果记录](docs/实验设计与结果记录.md)：对照、消融计划及真实指标汇总。
+- [当前任务交接](docs/当前任务交接.md)：当前主线、复现入口与未决实验。
 - [Kaggle 提交指南](docs/Kaggle提交指南.md)：离线模型及隐藏测试推理入口。
 
-批量阈值对照实验：`python -m src.retrieval.run_threshold_experiments`。结果独立保存到 `experiments/results/`，不覆盖提交参数。
+在项目根目录运行对照实验：
+
+```powershell
+conda activate mm-assistant
+python -m pytest -q
+python -m src.retrieval.run_threshold_experiments
+python -m src.retrieval.run_retrieval_experiments --threads 8
+python -m src.retrieval.run_retrieval_experiments --threads 8 --rerank-depth 120 --rerank-pools rrf bm25
+```
+
+阈值实验复用全语言 Top-K 候选，召回实验复用向量并按输入指纹缓存新候选。小型汇总保存至 `experiments/results/`，实验候选位于 `data/processed/retrieval_experiments/`。
