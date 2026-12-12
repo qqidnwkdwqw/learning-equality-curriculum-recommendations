@@ -40,6 +40,23 @@ def test_sparse_title_language_and_rrf_deduplicate():
     assert result.indices.tolist() == [[0, 1, -1], [2, -1, -1]]
 
 
+def test_title_bm25_fallback_guarantees_one_candidate():
+    ranking = title_bm25(
+        ["unmatched query", "no french overlap", "unknown language"],
+        ["algebra", "science"],
+        np.array(["en", "fr", "xx"]),
+        np.array(["en", "fr"]),
+        depth=3,
+    )
+
+    assert ranking.indices.tolist() == [
+        [0, -1, -1],
+        [1, -1, -1],
+        [0, -1, -1],
+    ]
+    assert ranking.scores[:, 0].tolist() == [0.0, 0.0, 0.0]
+
+
 def test_development_selects_cutoff_and_missing_candidates_stay_empty():
     ranking = Ranking(np.array([[0, 1], [0, 1], [-1, -1]]),
                       np.array([[0.9, 0.8], [0.9, 0.8], [-np.inf, -np.inf]]))
