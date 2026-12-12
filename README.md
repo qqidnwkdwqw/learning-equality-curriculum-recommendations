@@ -223,7 +223,6 @@ learning-equality-curriculum-recommendations/
 │       ├── evaluation.py
 │       ├── threshold_experiments.py
 │       ├── run_threshold_experiments.py
-│       ├── title_bm25.py
 │       ├── retrieval_experiments.py
 │       ├── experiment_reranking.py
 │       └── run_retrieval_experiments.py
