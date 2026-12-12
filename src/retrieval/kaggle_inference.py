@@ -40,6 +40,7 @@ def main(data_dir, metadata_path, output_path):
     if (
         type(candidate_top_k) is not int
         or candidate_top_k <= 0
+        or type(min_candidates) is not int
         or min_candidates != 1
         or type(max_candidates) is not int
         or not 1 <= max_candidates <= candidate_top_k
