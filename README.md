@@ -208,6 +208,8 @@ learning-equality-curriculum-recommendations/
 │       ├── build_candidates.py
 │       ├── run_evaluation.py
 │       ├── build_submission.py
+│       ├── kaggle_inference.py
+│       ├── title_bm25.py
 │       ├── submission.py
 │       ├── embedding.py
 │       ├── embedding_config.py
