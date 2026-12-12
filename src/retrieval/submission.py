@@ -575,8 +575,6 @@ def build_ranked_submission_dataframe(
         raise ValueError("排序索引超出 Content 范围。")
 
     valid = indices >= 0
-    if np.any(valid.sum(axis=1) == 0):
-        raise ValueError("每条提交 Topic 至少需要一个有效 Content 候选。")
     if np.any(valid[:, 1:] & ~valid[:, :-1]):
         raise ValueError("无效候选只能出现在每行末尾。")
     if not np.isfinite(scores[valid]).all():
@@ -622,6 +620,10 @@ def build_ranked_submission_dataframe(
     missing_topics = set(sample_topic_ids) - set(topic_index)
     if missing_topics:
         raise ValueError(f"排序结果缺少提交 Topic：{sorted(missing_topics)[:5]}")
+
+    sample_rows = np.asarray([topic_index[topic_id] for topic_id in sample_topic_ids])
+    if np.any(valid[sample_rows].sum(axis=1) == 0):
+        raise ValueError("每条提交 Topic 至少需要一个有效 Content 候选。")
 
     content_id_array = np.asarray(content_ids, dtype=np.str_)
     predictions = []
