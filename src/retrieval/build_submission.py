@@ -153,8 +153,15 @@ def main():
             "method": method,
             "parameter": float(parameter) if method == "relative" else int(parameter)
         },
-        "min_candidates": 0,
+        "min_candidates": 1,
         "max_candidates": CANDIDATE_TOP_K,
+        "fallback_policy": (
+            "same_language_first_content_if_no_title_match; "
+            "otherwise_global_first_content_if_language_missing"
+        ),
+        "fallback_topic_count": int(np.count_nonzero(
+            (ranking_all.indices[:, 0] >= 0) & (ranking_all.scores[:, 0] == 0.0)
+        )),
         "validation_ratio": VALIDATION_RATIO,
         "random_seed": RANDOM_SEED,
         "development_topic_count": len(data.development_topic_ids),
