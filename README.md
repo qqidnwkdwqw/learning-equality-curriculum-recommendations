@@ -195,7 +195,10 @@ learning-equality-curriculum-recommendations/
 │   ├── 数据分析与基线决策.md
 │   ├── 检索评估流程与指标说明.md
 │   ├── 原多模态项目算法改进记录.md
-│   └── 问题排查记录.md
+│   ├── 问题排查记录.md
+│   ├── 实验设计与结果记录.md
+│   ├── 当前任务交接.md
+│   └── Kaggle提交指南.md
 ├── scripts/
 │   ├── inspect_data.py
 │   └── profile_data.py
@@ -216,7 +219,13 @@ learning-equality-curriculum-recommendations/
 │       ├── embedding_store.py
 │       ├── similarity.py
 │       ├── candidate_store.py
-│       └── evaluation.py
+│       ├── evaluation.py
+│       ├── threshold_experiments.py
+│       ├── run_threshold_experiments.py
+│       ├── title_bm25.py
+│       ├── retrieval_experiments.py
+│       ├── experiment_reranking.py
+│       └── run_retrieval_experiments.py
 ├── tests/
 │   ├── test_data_loader.py
 │   ├── test_text_builder.py
@@ -227,7 +236,10 @@ learning-equality-curriculum-recommendations/
 │   ├── test_candidate_store.py
 │   ├── test_evaluation.py
 │   ├── test_run_evaluation.py
-│   └── test_submission.py
+│   ├── test_submission.py
+│   ├── test_retrieval_experiments.py
+│   ├── test_threshold_experiments.py
+│   └── test_threshold_metrics.py
 ├── requirements.txt
 ├── .gitignore
 └── README.md
