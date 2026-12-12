@@ -35,14 +35,16 @@ def main(data_dir, metadata_path, output_path):
         raise ValueError("提交元数据缺少 selection 配置。")
 
     candidate_top_k = metadata.get("candidate_top_k")
+    min_candidates = metadata.get("min_candidates")
     max_candidates = metadata.get("max_candidates")
     if (
         type(candidate_top_k) is not int
         or candidate_top_k <= 0
+        or min_candidates != 1
         or type(max_candidates) is not int
         or not 1 <= max_candidates <= candidate_top_k
     ):
-        raise ValueError("提交元数据中的候选数量配置非法。")
+        raise ValueError("提交元数据中的候选数量配置非法，且每条 Topic 必须至少预测一个 Content。")
 
     topics = pd.read_csv(data_dir / "topics.csv", dtype={"id": str})
     contents = pd.read_csv(data_dir / "content.csv", dtype={"id": str})
@@ -111,6 +113,7 @@ def main(data_dir, metadata_path, output_path):
     print(f"提交 Topic：{len(submission)}")
     print(f"平均预测数量：{counts.mean():.2f}")
     print(f"零预测 Topic：{int((counts == 0).sum())}")
+    print(f"回退候选 Topic：{int(np.count_nonzero(ranking.scores[:, 0] == 0.0))}")
     print(f"提交文件：{output_path}")
 
 
