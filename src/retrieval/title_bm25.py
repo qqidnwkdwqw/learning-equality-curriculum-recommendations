@@ -105,4 +105,19 @@ def title_bm25(
                 ranking.indices[row, :len(order)] = indices[order]
                 ranking.scores[row, :len(order)] = scores[order]
 
+    # 无标题词项命中时，回退到同语言首个 Content。
+    # 若该语言没有 Content，则回退到全局首个 Content。
+    for row in np.flatnonzero(ranking.indices[:, 0] < 0):
+        language_columns = np.flatnonzero(
+            content_languages == topic_languages[row]
+        )
+        fallback_columns = (
+            language_columns
+            if len(language_columns)
+            else np.arange(len(titles))
+        )
+        if len(fallback_columns):
+            ranking.indices[row, 0] = fallback_columns[0]
+            ranking.scores[row, 0] = 0.0
+
     return ranking
