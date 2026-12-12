@@ -1,10 +1,7 @@
 # Kaggle 提交文件生成入口
-# 支持手动设置相似度阈值，也支持根据 Development 集自动搜索阈值
+# 根据 Development 集自动搜索相似度阈值
 
-import argparse
 import json
-import math
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -25,97 +22,11 @@ VALIDATION_RATIO = 0.2
 RANDOM_SEED = 42
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-
-    parser = argparse.ArgumentParser(
-        description="根据相似度阈值筛选候选 Content 并生成 Kaggle 提交文件。"
-    )
-
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument(
-        "--threshold",
-        type=float,
-        default=None,
-        help="手动指定相似度阈值，例如 0.70。"
-    )
-    group.add_argument(
-        "--auto-threshold",
-        action="store_true",
-        help="根据 Development 集 Mean F2 自动搜索阈值。"
-    )
-
-    parser.add_argument(
-        "--threshold-grid-size",
-        type=int,
-        default=101,
-        help="自动搜索阈值时使用的分位数网格数量。"
-    )
-    parser.add_argument(
-        "--min-candidates",
-        type=int,
-        default=0,
-        help="每条 Topic 最少保留的候选数量，默认允许零预测。"
-    )
-    parser.add_argument(
-        "--max-candidates",
-        type=int,
-        default=None,
-        help="每条 Topic 最多保留的候选数量，默认不超过已保存的 Top-K。"
-    )
-
-    return parser.parse_args(argv)
+# 阈值搜索精度，不是人工指定的相似度阈值
+THRESHOLD_GRID_SIZE = 101
 
 
-def select_threshold_mode(
-    args: argparse.Namespace
-) -> tuple[str, float | None]:
-
-    if args.auto_threshold:
-        return "auto", None
-
-    if args.threshold is not None:
-        if not math.isfinite(args.threshold):
-            raise ValueError("相似度阈值必须是有限数值。")
-        return "manual", float(args.threshold)
-
-    # 未传参数时允许在终端交互输入
-    if not sys.stdin.isatty():
-        raise ValueError(
-            "非交互环境必须指定 --threshold 或 --auto-threshold。"
-        )
-
-    while True:
-        raw = input(
-            "请输入相似度阈值（例如 0.70），输入 auto 自动搜索："
-        ).strip()
-
-        if raw.lower() in {"auto", "a"}:
-            return "auto", None
-
-        try:
-            threshold = float(raw)
-        except ValueError:
-            print("输入无效，请输入数值或 auto。")
-            continue
-
-        if not math.isfinite(threshold):
-            print("阈值必须是有限数值，请重新输入。")
-            continue
-
-        return "manual", threshold
-
-
-def main(argv: list[str] | None = None):
-
-    args = parse_args(argv)
-    threshold_mode, manual_threshold = select_threshold_mode(args)
-
-    if args.threshold_grid_size < 2:
-        raise ValueError("threshold_grid_size 必须大于等于 2。")
-    if args.min_candidates < 0:
-        raise ValueError("min_candidates 不能小于 0。")
-    if args.max_candidates is not None and args.max_candidates <= 0:
-        raise ValueError("max_candidates 必须是正整数。")
+def main():
 
     # 获取项目根目录
     root_dir = Path(__file__).resolve().parents[2]
@@ -159,37 +70,26 @@ def main(argv: list[str] | None = None):
     candidates = load_candidates(candidate_dir)
     candidate_top_k = candidates["topk_indices"].shape[1]
 
-    max_candidates = (
-        args.max_candidates
-        if args.max_candidates is not None
-        else candidate_top_k
-    )
+    min_candidates = 0
+    max_candidates = candidate_top_k
 
     print(f"Development Topic：{len(data.development_topic_ids)}")
     print(f"Validation Topic：{len(data.validation_topic_ids)}")
     print(f"Submission Topic：{len(sample_submission)}")
     print(f"候选 Top-K：{candidate_top_k}")
 
-    # 自动阈值只使用 Development 标签搜索
-    if threshold_mode == "auto":
-        print("\n正在根据 Development 集搜索相似度阈值...")
-        threshold_result = calibrate_similarity_threshold(
-            candidates=candidates,
-            topic_to_content_ids=data.topic_to_content_ids,
-            development_topic_ids=data.development_topic_ids,
-            threshold_grid_size=args.threshold_grid_size,
-            min_candidates=args.min_candidates,
-            max_candidates=max_candidates
-        )
-        score_threshold = threshold_result["threshold"]
-        print(f"自动搜索阈值：{score_threshold:.6f}")
-        print(
-            "自动搜索 Development Mean F2："
-            f"{threshold_result['development_f2']:.6f}"
-        )
-    else:
-        score_threshold = manual_threshold
-        print(f"\n使用手动阈值：{score_threshold:.6f}")
+    # 仅使用 Development 真实关联与候选分数确定阈值
+    print("\n正在根据 Development 集搜索相似度阈值...")
+    threshold_result = calibrate_similarity_threshold(
+        candidates=candidates,
+        topic_to_content_ids=data.topic_to_content_ids,
+        development_topic_ids=data.development_topic_ids,
+        threshold_grid_size=THRESHOLD_GRID_SIZE,
+        min_candidates=min_candidates,
+        max_candidates=max_candidates
+    )
+    score_threshold = threshold_result["threshold"]
+    print(f"自动搜索阈值：{score_threshold:.8f}")
 
     # 固定阈值后分别检查 Development 和 Validation
     development_result = evaluate_similarity_threshold(
@@ -197,7 +97,7 @@ def main(argv: list[str] | None = None):
         topic_to_content_ids=data.topic_to_content_ids,
         target_topic_ids=data.development_topic_ids,
         threshold=score_threshold,
-        min_candidates=args.min_candidates,
+        min_candidates=min_candidates,
         max_candidates=max_candidates
     )
     validation_result = evaluate_similarity_threshold(
@@ -205,7 +105,7 @@ def main(argv: list[str] | None = None):
         topic_to_content_ids=data.topic_to_content_ids,
         target_topic_ids=data.validation_topic_ids,
         threshold=score_threshold,
-        min_candidates=args.min_candidates,
+        min_candidates=min_candidates,
         max_candidates=max_candidates
     )
 
@@ -226,7 +126,7 @@ def main(argv: list[str] | None = None):
         f"{validation_result['zero_prediction_topic_count']}"
     )
     print(
-        "注意：阈值选择以 Development 集为依据；"
+        "注意：阈值由 Development 集自动确定；"
         "Validation 集用于独立检查，不建议反复用它调参。"
     )
 
@@ -236,7 +136,7 @@ def main(argv: list[str] | None = None):
         sample_submission=sample_submission,
         candidates=candidates,
         score_threshold=score_threshold,
-        min_candidates=args.min_candidates,
+        min_candidates=min_candidates,
         max_candidates=max_candidates
     )
 
@@ -254,12 +154,11 @@ def main(argv: list[str] | None = None):
         "model_revision": config.model.revision,
         "validation_ratio": VALIDATION_RATIO,
         "random_seed": RANDOM_SEED,
-        "threshold_method": threshold_mode,
-        "threshold_grid_size": (
-            args.threshold_grid_size if threshold_mode == "auto" else None
-        ),
+        "threshold_method": "development_f2_quantile_grid",
+        "threshold_grid_size": THRESHOLD_GRID_SIZE,
+        "threshold_candidates": threshold_result["threshold_candidates"],
         "score_threshold": score_threshold,
-        "min_candidates": args.min_candidates,
+        "min_candidates": min_candidates,
         "max_candidates": max_candidates,
         "candidate_top_k": candidate_top_k,
         "development_f2": development_result["mean_f2"],

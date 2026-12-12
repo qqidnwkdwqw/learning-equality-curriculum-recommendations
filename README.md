@@ -30,7 +30,7 @@
 | 候选生成入口 | `src/retrieval/build_candidates.py` | 加载 Embedding、计算 Top-K 并保存候选结果 | 已实现 |
 | 指标计算 | `src/retrieval/evaluation.py` | 计算 F2、Precision、Recall、MRR 和 nDCG | 已实现 |
 | 评估入口 | `src/retrieval/run_evaluation.py` | 加载固定验证集和候选结果，计算并保存评估指标 | 已实现 |
-| Kaggle 提交 | `src/retrieval/submission.py`、`src/retrieval/build_submission.py` | 手动/自动阈值选择、候选筛选、Validation 评估、官方格式 CSV 生成 | 已实现，待本地运行验证 |
+| Kaggle 提交 | `src/retrieval/submission.py`、`src/retrieval/build_submission.py` | 自动阈值选择、候选筛选、Validation 评估、官方格式 CSV 生成 | 已实现，待本地运行验证 |
 
 **当前 Baseline 已具备从原始数据到验证集检索指标的代码链路。** 这表示模块和执行入口已经实现，不代表本地全量数据已经成功运行，也不代表已经得到可报告的真实评估成绩。实际运行结果以本地生成的文件和日志为准。
 
@@ -126,37 +126,15 @@ data/processed/evaluation/模型名称--模型revision/
 
 注意：这里的 validation 是从本地有标签 Topic 中划分出的验证子集，不是 Kaggle 隐藏测试集。当前评估用于比较固定 Top-K 候选数量下的检索效果。
 
-### 6. 根据相似度阈值生成提交文件
+### 6. 自动确定相似度阈值并生成提交文件
 
-确认 Embedding 和 Top-K 候选已经生成后，不需要重新计算向量或相似度。
-
-交互式输入阈值：
+复用已有 Top-K 候选分数和 Development 真实关联，以 Mean F2 为目标自动搜索全局阈值，再固定阈值进行 Validation 评估及提交预测。不同 Topic 的预测数量由各自分数决定，允许零预测，最多为已保存的 Top-K。
 
 ```powershell
 python -m src.retrieval.build_submission
 ```
 
-手动指定阈值（例如 0.70）：
-
-```powershell
-python -m src.retrieval.build_submission --threshold 0.70
-```
-
-根据 Development 集 Mean F2 自动搜索阈值：
-
-```powershell
-python -m src.retrieval.build_submission --auto-threshold
-```
-
-控制每条 Topic 的预测数量：
-
-```powershell
-python -m src.retrieval.build_submission --threshold 0.70 --min-candidates 0 --max-candidates 100
-```
-
-默认允许某条 Topic 没有候选达到阈值，此时 `content_ids` 保存为空字符串；如需至少保留一个候选，将 `--min-candidates` 设置为 1。阈值调整应以 Development 集为依据，Validation 集用于独立检查。
-
-改变阈值只会重新筛选已经保存的 Top-K 候选，不会重新计算 Embedding 或相似度。生成文件位于：
+无需输入阈值或重新计算 Embedding。结果保存至：
 
 ```text
 data/processed/submission/模型名称--模型revision/

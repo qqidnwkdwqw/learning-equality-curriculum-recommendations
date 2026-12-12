@@ -8,10 +8,6 @@ from src.retrieval.submission import (
     build_submission_dataframe,
     save_submission
 )
-from src.retrieval.build_submission import (
-    parse_args,
-    select_threshold_mode
-)
 
 
 # 构造模拟候选数据
@@ -260,22 +256,6 @@ def test_zero_prediction_evaluation(candidates, labels):
     assert result["zero_prediction_topic_count"] == 2
 
 
-# 测试手动阈值命令行参数
-def test_cli_manual_threshold():
-
-    args = parse_args(["--threshold", "0.72"])
-
-    assert select_threshold_mode(args) == ("manual", 0.72)
-
-
-# 测试自动阈值命令行参数
-def test_cli_auto_threshold():
-
-    args = parse_args(["--auto-threshold"])
-
-    assert select_threshold_mode(args) == ("auto", None)
-
-
 # 测试提交文件允许空 content_ids
 def test_save_submission_allows_empty_content_ids(tmp_path):
 
@@ -296,3 +276,24 @@ def test_save_submission_allows_empty_content_ids(tmp_path):
     )
 
     assert loaded["content_ids"].tolist() == ["c1 c2", ""]
+
+
+# 自动确定阈值后，预测数量随各 Topic 的分数分布变化
+def test_calibrated_threshold_variable_counts():
+    candidates = {
+        "topic_ids": ["a", "b", "test_a", "test_b"],
+        "content_ids": ["x", "y", "z"],
+        "topk_indices": np.tile([0, 1, 2], (4, 1)),
+        "topk_scores": np.array([
+            [0.95, 0.2, 0.1],
+            [0.95, 0.9, 0.85],
+            [0.95, 0.2, 0.1],
+            [0.95, 0.9, 0.85]
+        ], dtype=np.float32)
+    }
+    labels = {"a": ["x"], "b": ["x", "y", "z"]}
+    result = calibrate_similarity_threshold(candidates, labels, ["a", "b"])
+    assert result["development_f2"] == pytest.approx(1.0)
+    sample = pd.DataFrame({"topic_id": ["test_b", "test_a"], "content_ids": ["", ""]})
+    predictions = build_submission_dataframe(sample, candidates, result["threshold"])
+    assert predictions["content_ids"].tolist() == ["x y z", "x"]

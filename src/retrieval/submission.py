@@ -25,10 +25,11 @@ def _validate_ids(
     ):
         raise ValueError(f"{name} 存在非法 ID。")
 
+    ids = [sample_id.strip() for sample_id in ids]
     if len(ids) != len(set(ids)):
         raise ValueError(f"{name} 存在重复 ID。")
 
-    return [sample_id.strip() for sample_id in ids]
+    return ids
 
 
 # 检查相似度阈值
@@ -177,18 +178,11 @@ def _prepare_labeled_candidates(
     score_matrix = scores[row_indices]
     candidate_indices = indices[row_indices]
 
-    content_id_array = np.asarray(
-        content_ids,
-        dtype=np.str_
-    )
-
-    candidate_id_matrix = content_id_array[candidate_indices]
-
-    # 构建候选命中矩阵
-    hit_matrix = np.zeros(
-        candidate_id_matrix.shape,
-        dtype=bool
-    )
+    # 使用整数索引匹配真实关联，避免构造大型字符串矩阵
+    content_index = {
+        content_id: index for index, content_id in enumerate(content_ids)
+    }
+    hit_matrix = np.zeros(candidate_indices.shape, dtype=bool)
 
     relevant_counts = np.empty(
         len(target_topic_ids),
@@ -224,15 +218,12 @@ def _prepare_labeled_candidates(
                 f"{sorted(unknown_ids)[:5]}"
             )
 
-        relevant_set = set(relevant_ids)
+        relevant_set = {content_index[content_id] for content_id in relevant_ids}
 
         hit_matrix[row] = np.fromiter(
-            (
-                content_id in relevant_set
-                for content_id in candidate_id_matrix[row]
-            ),
+            (index in relevant_set for index in candidate_indices[row]),
             dtype=bool,
-            count=candidate_id_matrix.shape[1]
+            count=candidate_indices.shape[1]
         )
 
         relevant_counts[row] = len(relevant_set)
@@ -338,8 +329,10 @@ def calibrate_similarity_threshold(
                     scores.reshape(-1),
                     quantiles
                 ),
+                # 正样本分数分位数补充搜索空间，避免大量负样本掩盖有效区间
+                np.quantile(scores[hits], quantiles) if hits.any() else [],
                 # 增加高于最大分数的阈值，允许搜索到零预测方案
-                [np.nextafter(float(scores.max()), np.inf)]
+                [np.nextafter(scores.max(), np.float32(np.inf))]
             ]
         )
     )
