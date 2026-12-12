@@ -1,24 +1,9 @@
 # 召回对照使用独立候选矩阵，-1 表示没有候选。
-import re
-import unicodedata
-from dataclasses import dataclass
-
 import numpy as np
-from sklearn.feature_extraction.text import CountVectorizer
 
 from src.retrieval.similarity import compute_topk_similarities
 from src.retrieval.threshold_experiments import metrics
-
-
-@dataclass
-class Ranking:
-    indices: np.ndarray
-    scores: np.ndarray
-
-    @classmethod
-    def empty(cls, rows, depth):
-        return cls(np.full((rows, depth), -1, dtype=np.int32),
-                   np.full((rows, depth), -np.inf, dtype=np.float32))
+from src.retrieval.title_bm25 import Ranking, title_bm25, title_terms
 
 
 def same_language_dense(queries, contents, topic_languages, content_languages, depth):
@@ -52,56 +37,6 @@ def hierarchy_vectors(vectors, row_by_id, parent_by_id, topic_ids):
             current = parent
     norms = np.linalg.norm(result, axis=1, keepdims=True)
     return np.divide(result, norms, out=result, where=norms > 0)
-
-
-_WORDS = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+|[^\W_]+")
-_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
-
-
-def title_terms(value):
-    text = unicodedata.normalize("NFKC", value).casefold()
-    terms = []
-    # 西文按词，东亚无空格文本补充字和相邻字。
-    for word in _WORDS.findall(text):
-        if _CJK.search(word):
-            terms.extend(word)
-            terms.extend(word[i:i + 2] for i in range(len(word) - 1))
-        else:
-            terms.append(word)
-    return terms
-
-
-def title_bm25(queries, titles, topic_languages, content_languages, depth):
-    # 倒排索引按语言构建，相同分数按全局 Content 行号排序。
-    ranking = Ranking.empty(len(queries), depth)
-    for language in np.unique(topic_languages):
-        rows = np.flatnonzero(topic_languages == language)
-        columns = np.flatnonzero(content_languages == language)
-        corpus = [titles[i] for i in columns]
-        if not any(title_terms(title) for title in corpus):
-            continue
-        vectorizer = CountVectorizer(analyzer=title_terms, dtype=np.float32)
-        docs = vectorizer.fit_transform(corpus).tocsr()
-        sizes = np.asarray(docs.sum(axis=1)).ravel()
-        freq = np.bincount(docs.indices, minlength=docs.shape[1])
-        idf = np.log1p((len(columns) - freq + 0.5) / (freq + 0.5))
-        norm = 1.2 * (0.25 + 0.75 * sizes / sizes.mean())
-        docs.data *= 2.2 * idf[docs.indices] / (
-            docs.data + np.repeat(norm, np.diff(docs.indptr))
-        )
-        postings = docs.T.tocsr()
-        query_vectors = vectorizer.transform([queries[i] for i in rows])
-        query_vectors.data.fill(1.0)
-        for start in range(0, len(rows), 128):
-            batch = (query_vectors[start:start + 128] @ postings).tocsr()
-            for offset, row in enumerate(rows[start:start + 128]):
-                begin, end = batch.indptr[offset:offset + 2]
-                indices = columns[batch.indices[begin:end]]
-                scores = batch.data[begin:end]
-                order = np.lexsort((indices, -scores))[:depth]
-                ranking.indices[row, :len(order)] = indices[order]
-                ranking.scores[row, :len(order)] = scores[order]
-    return ranking
 
 
 def reciprocal_rank_fusion(dense, sparse, sparse_weight, depth, offset=60):
