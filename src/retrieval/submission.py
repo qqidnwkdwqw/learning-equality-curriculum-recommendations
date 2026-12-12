@@ -25,10 +25,11 @@ def _validate_ids(
     ):
         raise ValueError(f"{name} 存在非法 ID。")
 
+    ids = [sample_id.strip() for sample_id in ids]
     if len(ids) != len(set(ids)):
         raise ValueError(f"{name} 存在重复 ID。")
 
-    return [sample_id.strip() for sample_id in ids]
+    return ids
 
 
 # 检查相似度阈值
@@ -122,14 +123,14 @@ def _validate_limits(
     top_k: int
 ) -> int:
 
-    if type(min_candidates) is not int or min_candidates <= 0:
-        raise ValueError("min_candidates 必须是正整数。")
+    if type(min_candidates) is not int or min_candidates < 0:
+        raise ValueError("min_candidates 必须是非负整数。")
 
     if max_candidates is None:
         max_candidates = top_k
 
-    if type(max_candidates) is not int:
-        raise ValueError("max_candidates 必须是整数。")
+    if type(max_candidates) is not int or max_candidates <= 0:
+        raise ValueError("max_candidates 必须是正整数。")
 
     if not min_candidates <= max_candidates <= top_k:
         raise ValueError("预测数量范围不合法。")
@@ -177,18 +178,11 @@ def _prepare_labeled_candidates(
     score_matrix = scores[row_indices]
     candidate_indices = indices[row_indices]
 
-    content_id_array = np.asarray(
-        content_ids,
-        dtype=np.str_
-    )
-
-    candidate_id_matrix = content_id_array[candidate_indices]
-
-    # 构建候选命中矩阵
-    hit_matrix = np.zeros(
-        candidate_id_matrix.shape,
-        dtype=bool
-    )
+    # 使用整数索引匹配真实关联，避免构造大型字符串矩阵
+    content_index = {
+        content_id: index for index, content_id in enumerate(content_ids)
+    }
+    hit_matrix = np.zeros(candidate_indices.shape, dtype=bool)
 
     relevant_counts = np.empty(
         len(target_topic_ids),
@@ -224,15 +218,12 @@ def _prepare_labeled_candidates(
                 f"{sorted(unknown_ids)[:5]}"
             )
 
-        relevant_set = set(relevant_ids)
+        relevant_set = {content_index[content_id] for content_id in relevant_ids}
 
         hit_matrix[row] = np.fromiter(
-            (
-                content_id in relevant_set
-                for content_id in candidate_id_matrix[row]
-            ),
+            (index in relevant_set for index in candidate_indices[row]),
             dtype=bool,
-            count=candidate_id_matrix.shape[1]
+            count=candidate_indices.shape[1]
         )
 
         relevant_counts[row] = len(relevant_set)
@@ -263,19 +254,21 @@ def _mean_f2_from_threshold(
         max_candidates
     )
 
-    # 通过累计命中数快速取得最终命中数量
-    prefix_hits = np.cumsum(
-        hit_matrix,
-        axis=1,
-        dtype=np.int32
+    # 在累计命中数前补一列 0，支持某条 Topic 一个候选也不预测
+    prefix_hits = np.concatenate(
+        [
+            np.zeros((len(hit_matrix), 1), dtype=np.int32),
+            np.cumsum(
+                hit_matrix,
+                axis=1,
+                dtype=np.int32
+            )
+        ],
+        axis=1
     )
 
     rows = np.arange(len(predicted_counts))
-
-    tp = prefix_hits[
-        rows,
-        predicted_counts - 1
-    ]
+    tp = prefix_hits[rows, predicted_counts]
 
     fp = predicted_counts - tp
     fn = relevant_counts - tp
@@ -295,7 +288,7 @@ def calibrate_similarity_threshold(
     topic_to_content_ids: dict[str, list[str]],
     development_topic_ids: list[str],
     threshold_grid_size: int = 101,
-    min_candidates: int = 1,
+    min_candidates: int = 0,
     max_candidates: int | None = None
 ) -> dict:
 
@@ -330,9 +323,17 @@ def calibrate_similarity_threshold(
     )
 
     thresholds = np.unique(
-        np.quantile(
-            scores.reshape(-1),
-            quantiles
+        np.concatenate(
+            [
+                np.quantile(
+                    scores.reshape(-1),
+                    quantiles
+                ),
+                # 正样本分数分位数补充搜索空间，避免大量负样本掩盖有效区间
+                np.quantile(scores[hits], quantiles) if hits.any() else [],
+                # 增加高于最大分数的阈值，允许搜索到零预测方案
+                [np.nextafter(scores.max(), np.float32(np.inf))]
+            ]
         )
     )
 
@@ -375,7 +376,7 @@ def evaluate_similarity_threshold(
     topic_to_content_ids: dict[str, list[str]],
     target_topic_ids: list[str],
     threshold: float,
-    min_candidates: int = 1,
+    min_candidates: int = 0,
     max_candidates: int | None = None
 ) -> dict:
 
@@ -404,9 +405,21 @@ def evaluate_similarity_threshold(
         max_candidates
     )
 
+    predicted_counts = np.clip(
+        np.sum(scores >= threshold, axis=1),
+        min_candidates,
+        max_candidates
+    )
+
     return {
         "topic_count": len(target_topic_ids),
-        "mean_f2": mean_f2
+        "mean_f2": mean_f2,
+        "mean_predicted_count": float(np.mean(predicted_counts)),
+        "zero_prediction_topic_count": int(
+            np.count_nonzero(predicted_counts == 0)
+        ),
+        "min_predicted_count": int(np.min(predicted_counts)),
+        "max_predicted_count": int(np.max(predicted_counts))
     }
 
 
@@ -415,7 +428,7 @@ def build_submission_dataframe(
     sample_submission: pd.DataFrame,
     candidates: dict,
     score_threshold: float,
-    min_candidates: int = 1,
+    min_candidates: int = 0,
     max_candidates: int | None = None
 ) -> pd.DataFrame:
 
@@ -539,10 +552,11 @@ def save_submission(
         "提交 Topic"
     )
 
+    # content_ids 允许为空：所有候选低于阈值时不强制预测
     if not submission["content_ids"].map(
-        lambda value: isinstance(value, str) and bool(value.strip())
+        lambda value: isinstance(value, str)
     ).all():
-        raise ValueError("存在没有预测结果的 Topic。")
+        raise ValueError("content_ids 必须全部为字符串。")
 
     output_path = Path(output_path)
 

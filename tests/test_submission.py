@@ -222,17 +222,78 @@ def test_save_submission(tmp_path):
     ]
 
 
-# 测试空预测结果不能保存
-def test_save_empty_predictions(tmp_path):
 
-    submission = pd.DataFrame({
-        "topic_id": ["t1"],
-        "content_ids": [""]
+
+# 测试高阈值下允许零预测
+def test_threshold_can_produce_empty_predictions(candidates):
+
+    sample = pd.DataFrame({
+        "topic_id": ["t1", "t2"],
+        "content_ids": ["", ""]
     })
 
-    with pytest.raises(ValueError, match="没有预测结果"):
+    result = build_submission_dataframe(
+        sample,
+        candidates,
+        score_threshold=1.0
+    )
 
-        save_submission(
-            submission,
-            tmp_path / "submission.csv"
-        )
+    assert result["content_ids"].tolist() == ["", ""]
+
+
+# 测试零预测时 F2 和预测数量统计
+def test_zero_prediction_evaluation(candidates, labels):
+
+    result = evaluate_similarity_threshold(
+        candidates,
+        labels,
+        target_topic_ids=["t1", "t2"],
+        threshold=1.0
+    )
+
+    assert result["mean_f2"] == 0.0
+    assert result["mean_predicted_count"] == 0.0
+    assert result["zero_prediction_topic_count"] == 2
+
+
+# 测试提交文件允许空 content_ids
+def test_save_submission_allows_empty_content_ids(tmp_path):
+
+    submission = pd.DataFrame({
+        "topic_id": ["t1", "t2"],
+        "content_ids": ["c1 c2", ""]
+    })
+
+    output_path = save_submission(
+        submission,
+        tmp_path / "submission.csv"
+    )
+
+    loaded = pd.read_csv(
+        output_path,
+        dtype=str,
+        keep_default_na=False
+    )
+
+    assert loaded["content_ids"].tolist() == ["c1 c2", ""]
+
+
+# 自动确定阈值后，预测数量随各 Topic 的分数分布变化
+def test_calibrated_threshold_variable_counts():
+    candidates = {
+        "topic_ids": ["a", "b", "test_a", "test_b"],
+        "content_ids": ["x", "y", "z"],
+        "topk_indices": np.tile([0, 1, 2], (4, 1)),
+        "topk_scores": np.array([
+            [0.95, 0.2, 0.1],
+            [0.95, 0.9, 0.85],
+            [0.95, 0.2, 0.1],
+            [0.95, 0.9, 0.85]
+        ], dtype=np.float32)
+    }
+    labels = {"a": ["x"], "b": ["x", "y", "z"]}
+    result = calibrate_similarity_threshold(candidates, labels, ["a", "b"])
+    assert result["development_f2"] == pytest.approx(1.0)
+    sample = pd.DataFrame({"topic_id": ["test_b", "test_a"], "content_ids": ["", ""]})
+    predictions = build_submission_dataframe(sample, candidates, result["threshold"])
+    assert predictions["content_ids"].tolist() == ["x y z", "x"]
