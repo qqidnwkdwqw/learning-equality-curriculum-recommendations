@@ -232,3 +232,8 @@ learning-equality-curriculum-recommendations/
 ```
 
 本地原始数据放在 `data/raw/`，生成的 Embedding、候选结果和评估结果放在 `data/processed/`。这些数据目录均加入 `.gitignore`，不随普通 Git 提交上传。
+
+## 实验与 Kaggle 提交
+
+- [实验设计与结果记录](docs/实验设计与结果记录.md)：对照、消融计划及真实指标汇总。
+- [Kaggle 提交指南](docs/Kaggle提交指南.md)：离线模型及隐藏测试推理入口。

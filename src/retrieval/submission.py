@@ -238,7 +238,8 @@ def _mean_f2_from_threshold(
     relevant_counts: np.ndarray,
     threshold: float,
     min_candidates: int,
-    max_candidates: int
+    max_candidates: int,
+    prefix_hits: np.ndarray | None = None
 ) -> float:
 
     # 统计每条 Topic 超过阈值的候选数量
@@ -255,17 +256,14 @@ def _mean_f2_from_threshold(
     )
 
     # 在累计命中数前补一列 0，支持某条 Topic 一个候选也不预测
-    prefix_hits = np.concatenate(
-        [
-            np.zeros((len(hit_matrix), 1), dtype=np.int32),
-            np.cumsum(
-                hit_matrix,
-                axis=1,
-                dtype=np.int32
-            )
-        ],
-        axis=1
-    )
+    if prefix_hits is None:
+        prefix_hits = np.concatenate(
+            [
+                np.zeros((len(hit_matrix), 1), dtype=np.int32),
+                np.cumsum(hit_matrix, axis=1, dtype=np.int32)
+            ],
+            axis=1
+        )
 
     rows = np.arange(len(predicted_counts))
     tp = prefix_hits[rows, predicted_counts]
@@ -340,6 +338,10 @@ def calibrate_similarity_threshold(
     best_threshold = float(thresholds[0])
     best_f2 = -1.0
 
+    # 每个阈值复用同一累计命中矩阵
+    prefix_hits = np.zeros((len(hits), hits.shape[1] + 1), dtype=np.int32)
+    np.cumsum(hits, axis=1, dtype=np.int32, out=prefix_hits[:, 1:])
+
     for threshold in thresholds:
 
         mean_f2 = _mean_f2_from_threshold(
@@ -348,7 +350,8 @@ def calibrate_similarity_threshold(
             relevant_counts,
             float(threshold),
             min_candidates,
-            max_candidates
+            max_candidates,
+            prefix_hits
         )
 
         # F2 相同时优先选择较高阈值
@@ -411,9 +414,22 @@ def evaluate_similarity_threshold(
         max_candidates
     )
 
+    # Precision 和 Recall 同样采用逐 Topic 平均
+    tp = np.sum(
+        hits & (np.arange(scores.shape[1])[None, :] < predicted_counts[:, None]),
+        axis=1
+    )
+    precision = np.divide(
+        tp, predicted_counts,
+        out=np.zeros(len(tp), dtype=float),
+        where=predicted_counts > 0
+    )
+
     return {
         "topic_count": len(target_topic_ids),
         "mean_f2": mean_f2,
+        "precision": float(precision.mean()),
+        "recall": float(np.mean(tp / relevant_counts)),
         "mean_predicted_count": float(np.mean(predicted_counts)),
         "zero_prediction_topic_count": int(
             np.count_nonzero(predicted_counts == 0)

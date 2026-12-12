@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from time import perf_counter
 from pathlib import Path
 
 import pandas as pd
@@ -28,6 +29,7 @@ THRESHOLD_GRID_SIZE = 101
 
 
 def main(min_candidates: int = 0):
+    started = perf_counter()
 
     # 获取项目根目录
     root_dir = Path(__file__).resolve().parents[2]
@@ -161,6 +163,9 @@ def main(min_candidates: int = 0):
         "min_candidates": min_candidates,
         "max_candidates": max_candidates,
         "candidate_top_k": candidate_top_k,
+        "development_metrics": development_result,
+        "validation_metrics": validation_result,
+        "elapsed_seconds": perf_counter() - started,
         "development_f2": development_result["mean_f2"],
         "validation_f2": validation_result["mean_f2"],
         "development_topic_count": development_result["topic_count"],
