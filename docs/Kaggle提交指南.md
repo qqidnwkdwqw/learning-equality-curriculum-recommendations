@@ -1,35 +1,89 @@
 # Kaggle 提交指南
 
-本比赛属于 Code Competition。公开 sample_submission 仅用于格式检查，隐藏测试运行会替换数据，因此本地 CSV 不能代替 Notebook 推理。
+本比赛属于 Code Competition。公开 sample_submission 仅用于本地格式检查，隐藏测试运行会替换数据，因此本地 CSV 不能代替 Notebook 推理。
 
-官方页面：https://www.kaggle.com/competitions/learning-equality-curriculum-recommendations
-官方代码比赛说明：https://www.kaggle.com/docs/competitions
+官方页面：https://www.kaggle.com/competitions/learning-equality-curriculum-recommendations  
+官方代码比赛说明：https://www.kaggle.com/docs/competitions  
 官方调试说明：https://www.kaggle.com/code-competition-debugging
 
-历史比赛页面显示 Late Submission；账号实际提交权限、运行时限及当前环境以登录后的页面为准。
+账号实际提交权限、运行时限及当前环境以登录后的比赛页面为准。
 
-## 本地准备
+## 1. 本地校准
 
-运行 pytest 和 build_submission，得到 submission_metadata.json。保存与配置 revision 完全相同的 multilingual-e5-small 完整模型快照（包括 tokenizer 和 sentence-transformers 配置）。将源码、配置、模型和阈值元数据作为 Kaggle Dataset 上传，不能依赖联网下载模型或本地公开候选缓存。
+在项目根目录运行：
 
-## Notebook
+```powershell
+python -m pytest -q
+python -m src.retrieval.build_submission
+```
 
-添加比赛数据及上述 Dataset，关闭 Internet。以下路径为示例，按实际挂载目录修改：
+入口使用本地 topics.csv、content.csv、correlations.csv 和 sample_submission.csv：
+
+1. 按 Topic 语言对 Content 标题建立 BM25 倒排索引。
+2. 为所有 Topic 生成同语言 Top-120 候选。
+3. 使用 Development 标签选择固定 K 或相对分差。
+4. 固定选出的参数，在 Validation 上报告 F2、Precision、Recall 和候选池 Recall。
+5. 按 sample_submission 原始顺序生成 CSV。
+
+本地结果保存至：
+
+```text
+data/processed/submission/title_bm25_top120/
+├── submission.csv
+└── submission_metadata.json
+```
+
+元数据包含检索方法、BM25 参数、截断规则、数据划分、验证指标和输入文件 SHA-256。不要手工修改阈值，也不要用 Validation 标签重新选参。
+
+## 2. Kaggle Notebook 准备
+
+将以下内容作为 Kaggle Dataset 或 Notebook 输入附件：
+
+- 本仓库源码（至少包含 `src/`）。
+- 本地生成的 `submission_metadata.json`。
+- Kaggle 官方比赛数据。
+
+当前 BM25 推理不需要 SentenceTransformer 模型文件、Embedding 缓存或网络下载。运行时只依赖项目的 NumPy、Pandas 和 scikit-learn 等常规 Python 包。
+
+Notebook 关闭 Internet 后，按实际挂载目录修改路径：
 
 ```python
 import sys
 sys.path.insert(0, "/kaggle/input/your-source")
+
 from src.retrieval.kaggle_inference import main
 
 main(
     data_dir="/kaggle/input/learning-equality-curriculum-recommendations",
-    model_dir="/kaggle/input/your-model",
-    metadata_path="/kaggle/input/your-threshold/submission_metadata.json",
-    output_path="/kaggle/working/submission.csv",
-    device="cuda"  # GPU 环境；CPU 则改为 cpu
+    metadata_path="/kaggle/input/your-calibration/submission_metadata.json",
+    output_path="/kaggle/working/submission.csv"
 )
 ```
 
-模型必须与本地校准快照一致；设备可以变化，但可能有浮点误差。推理只编码模板指定的 Topic 与当次全部 Content，不使用隐藏标签。保存版本前检查依赖、内存、运行耗时、CSV 行数和 ID 顺序；然后使用比赛页面的 Notebook 提交流程。
+## 3. 推理数据与防泄漏边界
 
-当前入口未在 Kaggle 环境实测，不能保证提交通过。尤其需检查离线依赖、模型挂载路径、空文本、零预测格式及运行时间限制。若官方要求非空预测，须重新使用 --min-candidates 1 校准并生成元数据，不可只在推理阶段强制更改。
+`kaggle_inference.py` 只读取当次挂载的：
+
+- `topics.csv`
+- `content.csv`
+- `sample_submission.csv`
+
+不会读取 `correlations.csv`，也不会访问本地公开候选缓存。它只为模板指定的 Topic 生成预测，但检索范围是当次输入中的全部 Content。
+
+候选按 Topic 与 Content 的语言相同进行约束。若某个 Topic 没有标题匹配候选，当前版本允许输出空字符串；不要在推理阶段临时强制填充候选，因为这会改变本地校准时的预测规则。
+
+## 4. 提交前检查
+
+保存 Notebook 版本前确认：
+
+- Notebook 能在 Internet 关闭的环境中运行。
+- 输入路径和元数据路径正确。
+- 输出文件位于 `/kaggle/working/submission.csv`。
+- CSV 仅有 `topic_id`、`content_ids` 两列。
+- Topic 行数、顺序与 sample_submission 完全一致。
+- 所有预测 Content ID 都存在于当次 content.csv。
+- 每条预测没有重复 Content ID。
+- 所有预测均满足 Topic 与 Content 语言相同。
+- 空预测比例、平均预测数量和运行耗时符合预期。
+
+当前入口接入了实验中 Development 选出的 BM25 Top-120 + 截断策略；代码接入不等于 Kaggle 运行成功。必须先完成本地全流程复核，再运行 Kaggle Notebook 并确认提交结果。
