@@ -14,12 +14,14 @@ def metrics(prepared, counts):
     scores, prefix, relevant = prepared
     counts = np.asarray(counts, dtype=np.int32)
     tp = prefix[np.arange(len(scores)), counts]
+    zero_prediction_count = int(np.count_nonzero(counts == 0))
     return {
         "mean_f2": float(np.mean(5.0 * tp / (4.0 * relevant + counts))),
         "precision": float(np.mean(np.divide(tp, counts, out=np.zeros(len(tp)), where=counts > 0))),
         "recall": float(np.mean(tp / relevant)),
         "mean_predicted_count": float(counts.mean()),
-        "zero_prediction_ratio": float(np.mean(counts == 0))
+        "zero_prediction_topic_count": zero_prediction_count,
+        "zero_prediction_ratio": float(zero_prediction_count / len(counts))
     }
 
 
