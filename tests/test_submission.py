@@ -297,3 +297,85 @@ def test_calibrated_threshold_variable_counts():
     sample = pd.DataFrame({"topic_id": ["test_b", "test_a"], "content_ids": ["", ""]})
     predictions = build_submission_dataframe(sample, candidates, result["threshold"])
     assert predictions["content_ids"].tolist() == ["x y z", "x"]
+
+
+# 测试 BM25 排序结果的相对分差筛选、填充位和模板顺序
+def test_build_ranked_submission_relative_gap_and_padding():
+    from src.retrieval.title_bm25 import Ranking
+    from src.retrieval.submission import build_ranked_submission_dataframe
+
+    ranking = Ranking(
+        indices=np.array([
+            [0, 1, -1],
+            [2, -1, -1],
+            [-1, -1, -1]
+        ], dtype=np.int32),
+        scores=np.array([
+            [4.5, 1.0, -np.inf],
+            [0.5, -np.inf, -np.inf],
+            [-np.inf, -np.inf, -np.inf]
+        ], dtype=np.float32)
+    )
+    sample = pd.DataFrame({
+        "topic_id": ["t3", "t2", "t1"],
+        "content_ids": ["", "", ""]
+    })
+
+    result = build_ranked_submission_dataframe(
+        sample,
+        ["t1", "t2", "t3"],
+        ["c1", "c2", "c3"],
+        ranking,
+        selection_method="relative",
+        selection_parameter=1.0,
+        max_candidates=2
+    )
+
+    assert result["topic_id"].tolist() == ["t3", "t2", "t1"]
+    assert result["content_ids"].tolist() == ["", "c3", "c1"]
+
+
+# 测试固定数量截断与候选不足时的安全处理
+def test_build_ranked_submission_fixed_count():
+    from src.retrieval.title_bm25 import Ranking
+    from src.retrieval.submission import build_ranked_submission_dataframe
+
+    ranking = Ranking(
+        indices=np.array([[1, 0, -1]], dtype=np.int32),
+        scores=np.array([[2.0, 1.0, -np.inf]], dtype=np.float32)
+    )
+    sample = pd.DataFrame({"topic_id": ["t1"], "content_ids": [""]})
+
+    result = build_ranked_submission_dataframe(
+        sample,
+        ["t1"],
+        ["c1", "c2"],
+        ranking,
+        selection_method="fixed",
+        selection_parameter=1,
+        max_candidates=2
+    )
+
+    assert result.loc[0, "content_ids"] == "c2"
+
+
+# 测试填充位不能出现在有效候选之前
+def test_build_ranked_submission_rejects_non_trailing_padding():
+    from src.retrieval.title_bm25 import Ranking
+    from src.retrieval.submission import build_ranked_submission_dataframe
+
+    ranking = Ranking(
+        indices=np.array([[-1, 0]], dtype=np.int32),
+        scores=np.array([[-np.inf, 1.0]], dtype=np.float32)
+    )
+    sample = pd.DataFrame({"topic_id": ["t1"], "content_ids": [""]})
+
+    with pytest.raises(ValueError, match="末尾"):
+        build_ranked_submission_dataframe(
+            sample,
+            ["t1"],
+            ["c1"],
+            ranking,
+            selection_method="relative",
+            selection_parameter=0.5
+        )
