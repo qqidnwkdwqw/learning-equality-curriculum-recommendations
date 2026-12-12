@@ -317,8 +317,8 @@ def test_build_ranked_submission_relative_gap_and_padding():
         ], dtype=np.float32)
     )
     sample = pd.DataFrame({
-        "topic_id": ["t3", "t2", "t1"],
-        "content_ids": ["", "", ""]
+        "topic_id": ["t2", "t1"],
+        "content_ids": ["", ""]
     })
 
     result = build_ranked_submission_dataframe(
@@ -331,8 +331,8 @@ def test_build_ranked_submission_relative_gap_and_padding():
         max_candidates=2
     )
 
-    assert result["topic_id"].tolist() == ["t3", "t2", "t1"]
-    assert result["content_ids"].tolist() == ["", "c3", "c1"]
+    assert result["topic_id"].tolist() == ["t2", "t1"]
+    assert result["content_ids"].tolist() == ["c3", "c1"]
 
 
 # 测试固定数量截断与候选不足时的安全处理
@@ -378,4 +378,27 @@ def test_build_ranked_submission_rejects_non_trailing_padding():
             ranking,
             selection_method="relative",
             selection_parameter=0.5
+        )
+
+
+
+# Kaggle 提交要求每条 Topic 至少有一个候选。
+def test_build_ranked_submission_rejects_topic_without_candidates():
+    from src.retrieval.title_bm25 import Ranking
+    from src.retrieval.submission import build_ranked_submission_dataframe
+
+    ranking = Ranking(
+        indices=np.array([[-1, -1]], dtype=np.int32),
+        scores=np.array([[-np.inf, -np.inf]], dtype=np.float32)
+    )
+    sample = pd.DataFrame({"topic_id": ["t1"], "content_ids": [""]})
+
+    with pytest.raises(ValueError, match="至少需要一个"):
+        build_ranked_submission_dataframe(
+            sample,
+            ["t1"],
+            ["c1"],
+            ranking,
+            selection_method="relative",
+            selection_parameter=1.0
         )
