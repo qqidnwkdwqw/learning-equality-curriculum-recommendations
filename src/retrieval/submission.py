@@ -628,14 +628,12 @@ def build_ranked_submission_dataframe(
     content_id_array = np.asarray(content_ids, dtype=np.str_)
     predictions = []
 
-    # 相对分差与实验评估保持一致；无匹配标题的 Topic 允许空预测。
+    # 相对分差与实验评估保持一致；每行至少保留一个有效候选。
     for topic_id in sample_topic_ids:
         row = topic_index[topic_id]
         available = int(valid[row].sum())
 
-        if available == 0:
-            selected_count = 0
-        elif selection_method == "relative":
+        if selection_method == "relative":
             threshold = float(scores[row, 0]) - parameter
             selected_count = int(np.count_nonzero(scores[row, :available] >= threshold))
         else:
