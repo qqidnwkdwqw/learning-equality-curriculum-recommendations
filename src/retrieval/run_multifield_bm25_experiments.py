@@ -118,14 +118,6 @@ def main(threads: int = 8, depth: int = 300, batch_size: int = 128,
         "title": topic_info["title"].fillna("").astype(str).tolist(),
         "description": topic_info["description"].fillna("").astype(str).tolist(),
     }
-    topic_fields["title_description"] = [
-        f"{title}\n{description}".strip()
-        for title, description in zip(
-            topic_fields["title"],
-            topic_fields["description"],
-        )
-    ]
-
     content_fields = {
         "title": content_info["title"].fillna("").astype(str).tolist(),
         "description": content_info["description"].fillna("").astype(str).tolist(),
