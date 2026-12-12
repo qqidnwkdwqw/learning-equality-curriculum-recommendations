@@ -237,3 +237,5 @@ learning-equality-curriculum-recommendations/
 
 - [实验设计与结果记录](docs/实验设计与结果记录.md)：对照、消融计划及真实指标汇总。
 - [Kaggle 提交指南](docs/Kaggle提交指南.md)：离线模型及隐藏测试推理入口。
+
+批量阈值对照实验：`python -m src.retrieval.run_threshold_experiments`。结果独立保存到 `experiments/results/`，不覆盖提交参数。
