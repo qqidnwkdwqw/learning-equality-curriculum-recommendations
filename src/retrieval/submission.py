@@ -1,0 +1,562 @@
+# 提交预测核心模块
+# 负责阈值搜索、候选筛选、ID 映射和提交文件保存
+
+from pathlib import Path
+from numbers import Real
+
+import numpy as np
+import pandas as pd
+
+
+# 检查 ID 列表
+def _validate_ids(
+    ids: list[str],
+    name: str
+) -> list[str]:
+
+    ids = list(ids)
+
+    if not ids:
+        raise ValueError(f"{name} ID 不能为空。")
+
+    if any(
+        not isinstance(sample_id, str) or not sample_id.strip()
+        for sample_id in ids
+    ):
+        raise ValueError(f"{name} 存在非法 ID。")
+
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"{name} 存在重复 ID。")
+
+    return [sample_id.strip() for sample_id in ids]
+
+
+# 检查相似度阈值
+def _validate_threshold(threshold: float) -> float:
+
+    if (
+        isinstance(threshold, bool)
+        or not isinstance(threshold, Real)
+        or not np.isfinite(threshold)
+    ):
+        raise ValueError("相似度阈值必须是有限数值。")
+
+    return float(threshold)
+
+
+# 检查候选结果
+def _validate_candidates(
+    candidates: dict
+) -> tuple[list[str], list[str], np.ndarray, np.ndarray]:
+
+    required = [
+        "topic_ids",
+        "content_ids",
+        "topk_indices",
+        "topk_scores"
+    ]
+
+    missing = [
+        key for key in required
+        if key not in candidates
+    ]
+
+    if missing:
+        raise ValueError(f"候选数据缺少字段：{missing}")
+
+    topic_ids = _validate_ids(
+        candidates["topic_ids"], "Topic"
+    )
+
+    content_ids = _validate_ids(
+        candidates["content_ids"], "Content"
+    )
+
+    indices = np.asarray(candidates["topk_indices"])
+    scores = np.asarray(
+        candidates["topk_scores"],
+        dtype=np.float32
+    )
+
+    # 检查矩阵维度和形状
+    if indices.ndim != 2 or scores.ndim != 2:
+        raise ValueError("候选矩阵必须是二维数组。")
+
+    if indices.shape != scores.shape:
+        raise ValueError("候选索引和分数矩阵形状不一致。")
+
+    if indices.shape[0] != len(topic_ids):
+        raise ValueError("Topic 数量与候选矩阵行数不一致。")
+
+    if indices.shape[1] == 0:
+        raise ValueError("候选矩阵不能为空。")
+
+    # 检查索引类型和范围
+    if not np.issubdtype(indices.dtype, np.integer):
+        raise ValueError("候选索引必须是整数。")
+
+    if np.any(indices < 0) or np.any(indices >= len(content_ids)):
+        raise ValueError("候选索引超出 Content 范围。")
+
+    # 检查同一 Topic 是否存在重复候选
+    if any(
+        len(set(row.tolist())) != len(row)
+        for row in indices
+    ):
+        raise ValueError("候选索引存在重复值。")
+
+    # 检查分数及其排序
+    if not np.isfinite(scores).all():
+        raise ValueError("相似度分数存在非法数值。")
+
+    if not np.all(scores[:, :-1] >= scores[:, 1:]):
+        raise ValueError("候选分数必须按照降序排列。")
+
+    return topic_ids, content_ids, indices, scores
+
+
+# 检查每条 Topic 的预测数量范围
+def _validate_limits(
+    min_candidates: int,
+    max_candidates: int | None,
+    top_k: int
+) -> int:
+
+    if type(min_candidates) is not int or min_candidates <= 0:
+        raise ValueError("min_candidates 必须是正整数。")
+
+    if max_candidates is None:
+        max_candidates = top_k
+
+    if type(max_candidates) is not int:
+        raise ValueError("max_candidates 必须是整数。")
+
+    if not min_candidates <= max_candidates <= top_k:
+        raise ValueError("预测数量范围不合法。")
+
+    return max_candidates
+
+
+# 准备带有真实标签的候选数据
+def _prepare_labeled_candidates(
+    candidates: dict,
+    topic_to_content_ids: dict[str, list[str]],
+    target_topic_ids: list[str]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+
+    topic_ids, content_ids, indices, scores = (
+        _validate_candidates(candidates)
+    )
+
+    target_topic_ids = _validate_ids(
+        target_topic_ids, "评估 Topic"
+    )
+
+    if not isinstance(topic_to_content_ids, dict):
+        raise ValueError("真实关联标签必须是字典。")
+
+    # 建立 Topic ID 到候选矩阵行号的映射
+    topic_index = {
+        topic_id: index
+        for index, topic_id in enumerate(topic_ids)
+    }
+
+    missing = set(target_topic_ids) - set(topic_index)
+
+    if missing:
+        raise ValueError(
+            f"候选结果缺少 Topic：{sorted(missing)[:5]}"
+        )
+
+    # 按目标 Topic 顺序提取候选
+    row_indices = [
+        topic_index[topic_id]
+        for topic_id in target_topic_ids
+    ]
+
+    score_matrix = scores[row_indices]
+    candidate_indices = indices[row_indices]
+
+    content_id_array = np.asarray(
+        content_ids,
+        dtype=np.str_
+    )
+
+    candidate_id_matrix = content_id_array[candidate_indices]
+
+    # 构建候选命中矩阵
+    hit_matrix = np.zeros(
+        candidate_id_matrix.shape,
+        dtype=bool
+    )
+
+    relevant_counts = np.empty(
+        len(target_topic_ids),
+        dtype=np.int32
+    )
+
+    content_id_set = set(content_ids)
+
+    for row, topic_id in enumerate(target_topic_ids):
+
+        if topic_id not in topic_to_content_ids:
+            raise ValueError(
+                f"Topic {topic_id} 缺少真实关联标签。"
+            )
+
+        relevant_ids = topic_to_content_ids[topic_id]
+
+        if not isinstance(relevant_ids, (list, tuple, set)):
+            raise ValueError(
+                f"Topic {topic_id} 的真实标签格式错误。"
+            )
+
+        relevant_ids = _validate_ids(
+            list(relevant_ids),
+            f"Topic {topic_id} 的真实 Content"
+        )
+
+        unknown_ids = set(relevant_ids) - content_id_set
+
+        if unknown_ids:
+            raise ValueError(
+                f"Topic {topic_id} 存在未知 Content ID："
+                f"{sorted(unknown_ids)[:5]}"
+            )
+
+        relevant_set = set(relevant_ids)
+
+        hit_matrix[row] = np.fromiter(
+            (
+                content_id in relevant_set
+                for content_id in candidate_id_matrix[row]
+            ),
+            dtype=bool,
+            count=candidate_id_matrix.shape[1]
+        )
+
+        relevant_counts[row] = len(relevant_set)
+
+    return score_matrix, hit_matrix, relevant_counts
+
+
+# 根据阈值计算逐 Topic Mean F2
+def _mean_f2_from_threshold(
+    score_matrix: np.ndarray,
+    hit_matrix: np.ndarray,
+    relevant_counts: np.ndarray,
+    threshold: float,
+    min_candidates: int,
+    max_candidates: int
+) -> float:
+
+    # 统计每条 Topic 超过阈值的候选数量
+    predicted_counts = np.sum(
+        score_matrix >= threshold,
+        axis=1
+    )
+
+    # 限制每条 Topic 的预测数量
+    predicted_counts = np.clip(
+        predicted_counts,
+        min_candidates,
+        max_candidates
+    )
+
+    # 通过累计命中数快速取得最终命中数量
+    prefix_hits = np.cumsum(
+        hit_matrix,
+        axis=1,
+        dtype=np.int32
+    )
+
+    rows = np.arange(len(predicted_counts))
+
+    tp = prefix_hits[
+        rows,
+        predicted_counts - 1
+    ]
+
+    fp = predicted_counts - tp
+    fn = relevant_counts - tp
+
+    # 逐 Topic 计算 F2，再对 Topic 求平均
+    f2 = (
+        5.0 * tp
+        / (5.0 * tp + 4.0 * fn + fp)
+    )
+
+    return float(np.mean(f2))
+
+
+# 在 Development 集上搜索最佳相似度阈值
+def calibrate_similarity_threshold(
+    candidates: dict,
+    topic_to_content_ids: dict[str, list[str]],
+    development_topic_ids: list[str],
+    threshold_grid_size: int = 101,
+    min_candidates: int = 1,
+    max_candidates: int | None = None
+) -> dict:
+
+    if (
+        type(threshold_grid_size) is not int
+        or threshold_grid_size < 2
+    ):
+        raise ValueError(
+            "threshold_grid_size 必须是大于等于 2 的整数。"
+        )
+
+    # 准备 Development 集候选数据
+    scores, hits, relevant_counts = (
+        _prepare_labeled_candidates(
+            candidates,
+            topic_to_content_ids,
+            development_topic_ids
+        )
+    )
+
+    max_candidates = _validate_limits(
+        min_candidates,
+        max_candidates,
+        scores.shape[1]
+    )
+
+    # 根据候选分数的分位数构造阈值搜索空间
+    quantiles = np.linspace(
+        0.0,
+        1.0,
+        threshold_grid_size
+    )
+
+    thresholds = np.unique(
+        np.quantile(
+            scores.reshape(-1),
+            quantiles
+        )
+    )
+
+    best_threshold = float(thresholds[0])
+    best_f2 = -1.0
+
+    for threshold in thresholds:
+
+        mean_f2 = _mean_f2_from_threshold(
+            scores,
+            hits,
+            relevant_counts,
+            float(threshold),
+            min_candidates,
+            max_candidates
+        )
+
+        # F2 相同时优先选择较高阈值
+        if (
+            mean_f2 > best_f2 + 1e-12
+            or (
+                abs(mean_f2 - best_f2) <= 1e-12
+                and threshold > best_threshold
+            )
+        ):
+            best_f2 = mean_f2
+            best_threshold = float(threshold)
+
+    return {
+        "threshold": best_threshold,
+        "development_f2": best_f2,
+        "topic_count": len(development_topic_ids),
+        "threshold_candidates": len(thresholds)
+    }
+
+
+# 使用固定阈值评估指定数据集
+def evaluate_similarity_threshold(
+    candidates: dict,
+    topic_to_content_ids: dict[str, list[str]],
+    target_topic_ids: list[str],
+    threshold: float,
+    min_candidates: int = 1,
+    max_candidates: int | None = None
+) -> dict:
+
+    threshold = _validate_threshold(threshold)
+
+    scores, hits, relevant_counts = (
+        _prepare_labeled_candidates(
+            candidates,
+            topic_to_content_ids,
+            target_topic_ids
+        )
+    )
+
+    max_candidates = _validate_limits(
+        min_candidates,
+        max_candidates,
+        scores.shape[1]
+    )
+
+    mean_f2 = _mean_f2_from_threshold(
+        scores,
+        hits,
+        relevant_counts,
+        threshold,
+        min_candidates,
+        max_candidates
+    )
+
+    return {
+        "topic_count": len(target_topic_ids),
+        "mean_f2": mean_f2
+    }
+
+
+# 根据候选结果构建 Kaggle 提交 DataFrame
+def build_submission_dataframe(
+    sample_submission: pd.DataFrame,
+    candidates: dict,
+    score_threshold: float,
+    min_candidates: int = 1,
+    max_candidates: int | None = None
+) -> pd.DataFrame:
+
+    if not isinstance(sample_submission, pd.DataFrame):
+        raise ValueError("sample_submission 必须是 DataFrame。")
+
+    required_columns = ["topic_id", "content_ids"]
+
+    missing = set(required_columns) - set(sample_submission.columns)
+
+    if missing:
+        raise ValueError(
+            f"sample_submission 缺少字段：{sorted(missing)}"
+        )
+
+    if sample_submission.empty:
+        raise ValueError("sample_submission 不能为空。")
+
+    score_threshold = _validate_threshold(score_threshold)
+
+    # 校验候选数据
+    topic_ids, content_ids, indices, scores = (
+        _validate_candidates(candidates)
+    )
+
+    # 严格校验提交模板中的 Topic ID
+    sample_topic_ids = _validate_ids(
+        sample_submission["topic_id"].tolist(),
+        "提交 Topic"
+    )
+
+    # 建立 Topic ID 到候选矩阵行号的映射
+    topic_index = {
+        topic_id: index
+        for index, topic_id in enumerate(topic_ids)
+    }
+
+    # 检查提交 Topic 是否全部存在于候选结果
+    missing_topics = set(sample_topic_ids) - set(topic_index)
+
+    if missing_topics:
+        raise ValueError(
+            f"候选结果缺少提交 Topic："
+            f"{sorted(missing_topics)[:5]}"
+        )
+
+    max_candidates = _validate_limits(
+        min_candidates,
+        max_candidates,
+        indices.shape[1]
+    )
+
+    content_id_array = np.asarray(
+        content_ids,
+        dtype=np.str_
+    )
+
+    predictions = []
+
+    # 按照 sample_submission 原始顺序生成预测
+    for topic_id in sample_topic_ids:
+
+        row = topic_index[topic_id]
+
+        candidate_indices = indices[row]
+        candidate_scores = scores[row]
+
+        # 超过阈值的候选数量
+        selected_count = int(
+            np.count_nonzero(
+                candidate_scores >= score_threshold
+            )
+        )
+
+        # 限制最终预测数量
+        selected_count = min(
+            max_candidates,
+            max(min_candidates, selected_count)
+        )
+
+        # 候选已按相似度降序排列，直接截取前 N 个
+        selected_ids = content_id_array[
+            candidate_indices[:selected_count]
+        ]
+
+        predictions.append(
+            " ".join(selected_ids.tolist())
+        )
+
+    return pd.DataFrame({
+        "topic_id": sample_topic_ids,
+        "content_ids": predictions
+    })
+
+
+# 保存提交文件
+def save_submission(
+    submission: pd.DataFrame,
+    output_path: str | Path
+) -> Path:
+
+    if not isinstance(submission, pd.DataFrame):
+        raise ValueError("submission 必须是 DataFrame。")
+
+    if list(submission.columns) != [
+        "topic_id",
+        "content_ids"
+    ]:
+        raise ValueError(
+            "提交文件字段必须依次为 topic_id 和 content_ids。"
+        )
+
+    if submission.empty:
+        raise ValueError("提交数据不能为空。")
+
+    if submission.isna().any().any():
+        raise ValueError("提交数据存在缺失值。")
+
+    _validate_ids(
+        submission["topic_id"].tolist(),
+        "提交 Topic"
+    )
+
+    if not submission["content_ids"].map(
+        lambda value: isinstance(value, str) and bool(value.strip())
+    ).all():
+        raise ValueError("存在没有预测结果的 Topic。")
+
+    output_path = Path(output_path)
+
+    # 创建输出目录
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    # 保存 CSV
+    submission.to_csv(
+        output_path,
+        index=False,
+        encoding="utf-8"
+    )
+
+    return output_path
