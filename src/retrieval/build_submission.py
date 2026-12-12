@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 
 from src.data.data_loader import load_competition_data
-from src.retrieval.embedding_config import load_embedding_config
 from src.retrieval.retrieval_experiments import evaluate_ranking, relevant_indices
 from src.retrieval.submission import build_ranked_submission_dataframe, save_submission
 from src.retrieval.title_bm25 import Ranking, title_bm25
@@ -124,10 +123,8 @@ def main():
         lambda value: len(value.split()) if value else 0
     )
 
-    config = load_embedding_config(root_dir / "configs" / "embedding.toml")
-    output_root = Path(config.storage.output_dir)
-    if not output_root.is_absolute():
-        output_root = root_dir / output_root
+    # BM25 提交产物统一保存在项目的 processed 目录。
+    output_root = root_dir / "data" / "processed"
 
     submission_dir = output_root / "submission" / "title_bm25_top120"
     submission_path = submission_dir / "submission.csv"
