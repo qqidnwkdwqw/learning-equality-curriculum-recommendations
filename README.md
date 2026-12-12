@@ -35,7 +35,7 @@
 
 **本地基线已完成固定验证集评估。** 对照指标、实验参数和模型版本详见 [实验设计与结果记录](docs/实验设计与结果记录.md)。
 
-当前配置使用 `intfloat/multilingual-e5-small`，固定模型 revision，CPU 运行，批量编码并进行 L2 归一化。具体参数以 `configs/embedding.toml` 为准。候选生成参数 `TOP_K=300`、`BATCH_SIZE=64` 定义在 `src/retrieval/build_candidates.py` 中。
+Dense Retrieval 对照配置使用 `intfloat/multilingual-e5-small`，固定模型 revision，CPU 运行，批量编码并进行 L2 归一化。具体参数以 `configs/embedding.toml` 为准；当前 BM25 提交主线不依赖该模型。候选生成参数 `TOP_K=300`、`BATCH_SIZE=64` 定义在 `src/retrieval/build_candidates.py` 中。
 
 ## 环境准备
 
