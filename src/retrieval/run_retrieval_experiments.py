@@ -51,7 +51,7 @@ def _cached(cache, fingerprint, name, calculate):
     return ranking, {"reused": reused, "seconds": perf_counter() - started}
 
 
-def main(threads=8):
+def main(threads=8, rerank_depth=60, rerank_pools=("rrf",)):
     root = Path(__file__).resolve().parents[2]
     config = load_embedding_config(root / "configs/embedding.toml")
     model_dir = f"{config.model.name.replace('/', '--')}--{config.model.revision.replace('/', '--')}"
@@ -84,6 +84,8 @@ def main(threads=8):
     rows = [base_rows[tid] for tid in topic_ids]
     baseline = Ranking(cached["topk_indices"][rows], cached["topk_scores"][rows])
     depth = baseline.indices.shape[1]
+    if not 1 <= rerank_depth <= depth:
+        raise ValueError(f"重排深度必须在 1 到 {depth} 之间。")
     relevant = relevant_indices(data.topic_to_content_ids, topic_ids, content_ids)
     candidate_metadata = cached["metadata"]
     del cached, content_info
@@ -162,16 +164,22 @@ def main(threads=8):
                 fusion_name = name
                 best_fusion = fusion
 
-        tick = perf_counter()
-        pool = Ranking(best_fusion.indices[:, :60].copy(), best_fusion.scores[:, :60].copy())
-        record("rrf_same_pool_top60", pool)
         titles_by_id = data.topics_by_id["title"].fillna("").to_dict()
         parent_terms = [set(title_terms(titles_by_id.get(parent_by_id.get(tid), ""))) for tid in topic_ids]
-        features = pair_features(pool, source, sparse, queries, contents, topic_terms, content_terms, parent_terms)
         groups = topic_info["channel"].fillna("").to_numpy(dtype=str)[:dev_count]
-        reranked = cross_fitted_ranking(pool, features, relevant[:dev_count], groups)
-        record("supervised_rerank", reranked)
-        timings["supervised_rerank_seconds"] = perf_counter() - tick
+        pool_sources = {"rrf": best_fusion, "bm25": sparse}
+        for pool_name in rerank_pools:
+            tick = perf_counter()
+            ranked = pool_sources[pool_name]
+            pool = Ranking(ranked.indices[:, :rerank_depth], ranked.scores[:, :rerank_depth])
+            record(f"{pool_name}_same_pool_top{rerank_depth}", pool)
+            features = pair_features(pool, source, sparse, queries, contents,
+                                     topic_terms, content_terms, parent_terms)
+            reranked = cross_fitted_ranking(pool, features, relevant[:dev_count], groups)
+            name = f"supervised_{pool_name}_top{rerank_depth}"
+            record(name, reranked)
+            timings[f"{name}_seconds"] = perf_counter() - tick
+            del features, reranked
 
     dev_languages = topic_languages[:dev_count]
     same_language = sum(np.count_nonzero(content_languages[list(truth)] == language)
@@ -195,6 +203,8 @@ def main(threads=8):
         "development_same_language_ratio": same_language / links,
         "dense_source_selected_by_development": dense_name,
         "fusion_source_selected_by_development": fusion_name,
+        "rerank_depth": rerank_depth,
+        "rerank_pools": rerank_pools,
         "selected_by_development": preferred,
         "timings": timings,
         "elapsed_seconds": perf_counter() - started,
@@ -211,7 +221,9 @@ def main(threads=8):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="运行独立召回与重排对照。")
     parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--rerank-depth", type=int, default=60)
+    parser.add_argument("--rerank-pools", nargs="+", choices=("rrf", "bm25"), default=("rrf",))
     args = parser.parse_args()
     if args.threads < 1:
         parser.error("--threads 必须大于 0")
-    main(args.threads)
+    main(args.threads, args.rerank_depth, tuple(dict.fromkeys(args.rerank_pools)))
