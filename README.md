@@ -30,7 +30,7 @@
 | 候选生成入口 | `src/retrieval/build_candidates.py` | 加载 Embedding、计算 Top-K 并保存候选结果 | 已实现 |
 | 指标计算 | `src/retrieval/evaluation.py` | 计算 F2、Precision、Recall、MRR 和 nDCG | 已实现 |
 | 评估入口 | `src/retrieval/run_evaluation.py` | 加载固定验证集和候选结果，计算并保存评估指标 | 已实现 |
-| Kaggle 提交 | `src/retrieval/submission.py`、`src/retrieval/build_submission.py` | 自动阈值选择、候选筛选、Validation 评估、官方格式 CSV 生成 | 已通过本地样例验证 |
+| Kaggle 提交 | `src/retrieval/title_bm25.py`、`src/retrieval/submission.py`、`src/retrieval/build_submission.py`、`src/retrieval/kaggle_inference.py` | 同语言标题 BM25 Top-120、Development 自动选择截断、离线推理 | 已接入源码；等待本地全流程复核 |
 | 检索实验 | `src/retrieval/run_threshold_experiments.py`、`src/retrieval/run_retrieval_experiments.py` | 阈值、同语言召回、标题 BM25、RRF 和监督重排对照 | 已在固定 Development / Validation 划分运行 |
 
 **本地基线已完成固定验证集评估。** 对照指标、实验参数和模型版本详见 [实验设计与结果记录](docs/实验设计与结果记录.md)。
@@ -127,23 +127,23 @@ data/processed/evaluation/模型名称--模型revision/
 
 注意：这里的 validation 是从本地有标签 Topic 中划分出的验证子集，不是 Kaggle 隐藏测试集。当前评估用于比较固定 Top-K 候选数量下的检索效果。
 
-### 6. 自动确定相似度阈值并生成提交文件
+### 6. 校准 BM25 并生成提交文件
 
-复用已有 Top-K 候选分数和 Development 真实关联，以 Mean F2 为目标自动搜索全局阈值，再固定阈值进行 Validation 评估及提交预测。不同 Topic 的预测数量由各自分数决定，允许零预测，最多为已保存的 Top-K。
+当前提交主线使用同语言标题 BM25。程序根据完整 Content 标题建立按语言划分的倒排索引，生成 Top-120 候选；只使用 Development 真实关联，自动选择固定 K 或相对分差。Validation 只用于独立评估。该流程不依赖 Embedding、模型下载或本地候选缓存。
 
 ```powershell
 python -m src.retrieval.build_submission
 ```
 
-需要每条 Topic 至少保留一个候选时，在命令后加 `--min-candidates 1`。下限同时用于阈值搜索、评估和 CSV 生成。
-
-无需输入阈值或重新计算 Embedding。结果保存至：
+结果保存至：
 
 ```text
-data/processed/submission/模型名称--模型revision/
+data/processed/submission/title_bm25_top120/
 ├── submission.csv
 └── submission_metadata.json
 ```
+
+元数据记录检索方法、BM25 参数、Development 选出的截断规则、Validation 指标和输入文件 SHA-256。Kaggle 隐藏测试推理使用同一份元数据，但会对当次挂载的 topics.csv、content.csv 和 sample_submission.csv 重新建立候选，不读取本地候选缓存。
 
 ## 当前 Baseline 的边界
 
@@ -158,9 +158,8 @@ data/processed/submission/模型名称--模型revision/
 
 尚未实现或尚未验证的内容：
 
-- 将同语言、BM25、混合召回和重排实验接入 Kaggle 推理。
-- 多模型、多参数的系统化对照实验与消融实验。
-- 当前 Embedding 模型和召回方案相对于其他方案的效果优势。
+- 将 Dense / RRF 混合召回及监督重排接入正式 Kaggle 推理；当前正式主线为同语言标题 BM25。
+- 独立频道分组验证，以及更大候选池和逐 Topic 截断策略的系统对照。
 - Kaggle Notebook 环境适配和线上提交验证。
 
 不要把“模块已经实现”写成“算法效果已经验证”。模型、字段、Top-K 和候选策略的优劣，需要以固定验证集上的实际对照结果为依据。
@@ -251,3 +250,6 @@ python -m src.retrieval.run_retrieval_experiments --threads 8 --rerank-depth 120
 ```
 
 阈值实验复用全语言 Top-K 候选，召回实验复用向量并按输入指纹缓存新候选。小型汇总保存至 `experiments/results/`，实验候选位于 `data/processed/retrieval_experiments/`。
+
+
+当前正式提交方案已切换为同语言标题 BM25 Top-120。完整实测对照见 [实验设计与结果记录](docs/实验设计与结果记录.md)；正式提交代码接入后的本地全流程复核按 [当前任务交接](docs/当前任务交接.md) 中的 Codex 验证指令执行。
