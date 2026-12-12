@@ -540,6 +540,113 @@ def build_submission_dataframe(
     })
 
 
+# 根据带填充位的排序结果生成提交文件
+def build_ranked_submission_dataframe(
+    sample_submission: pd.DataFrame,
+    topic_ids: list[str],
+    content_ids: list[str],
+    ranking,
+    selection_method: str,
+    selection_parameter: float,
+    max_candidates: int | None = None
+) -> pd.DataFrame:
+    if not isinstance(sample_submission, pd.DataFrame):
+        raise ValueError("sample_submission 必须是 DataFrame。")
+
+    required_columns = ["topic_id", "content_ids"]
+    missing_columns = set(required_columns) - set(sample_submission.columns)
+    if missing_columns:
+        raise ValueError(f"sample_submission 缺少字段：{sorted(missing_columns)}")
+    if sample_submission.empty:
+        raise ValueError("sample_submission 不能为空。")
+
+    topic_ids = _validate_ids(topic_ids, "候选 Topic")
+    content_ids = _validate_ids(content_ids, "候选 Content")
+    indices = np.asarray(ranking.indices)
+    scores = np.asarray(ranking.scores, dtype=np.float32)
+
+    if indices.ndim != 2 or scores.ndim != 2 or indices.shape != scores.shape:
+        raise ValueError("排序索引和分数必须是形状一致的二维矩阵。")
+    if indices.shape[0] != len(topic_ids) or indices.shape[1] == 0:
+        raise ValueError("排序矩阵与 Topic 数量不一致或候选深度为空。")
+    if not np.issubdtype(indices.dtype, np.integer):
+        raise ValueError("排序索引必须是整数。")
+    if np.any(indices < -1) or np.any(indices >= len(content_ids)):
+        raise ValueError("排序索引超出 Content 范围。")
+
+    valid = indices >= 0
+    if np.any(valid[:, 1:] & ~valid[:, :-1]):
+        raise ValueError("无效候选只能出现在每行末尾。")
+    if not np.isfinite(scores[valid]).all():
+        raise ValueError("有效候选分数存在非法数值。")
+    if not np.isneginf(scores[~valid]).all():
+        raise ValueError("填充候选的分数必须为负无穷。")
+
+    for row_indices, row_scores, row_valid in zip(indices, scores, valid):
+        actual_indices = row_indices[row_valid]
+        actual_scores = row_scores[row_valid]
+        if len(set(actual_indices.tolist())) != len(actual_indices):
+            raise ValueError("同一 Topic 存在重复候选。")
+        if len(actual_scores) > 1 and np.any(actual_scores[:-1] < actual_scores[1:]):
+            raise ValueError("有效候选分数必须按照降序排列。")
+
+    if selection_method not in {"relative", "fixed"}:
+        raise ValueError("selection_method 仅支持 relative 或 fixed。")
+    if (
+        isinstance(selection_parameter, bool)
+        or not isinstance(selection_parameter, Real)
+        or not np.isfinite(selection_parameter)
+    ):
+        raise ValueError("selection_parameter 必须是有限数值。")
+
+    if selection_method == "relative":
+        if selection_parameter < 0:
+            raise ValueError("relative 分差不能小于 0。")
+        parameter = float(selection_parameter)
+    else:
+        if selection_parameter <= 0 or int(selection_parameter) != selection_parameter:
+            raise ValueError("fixed 候选数量必须是正整数。")
+        parameter = int(selection_parameter)
+
+    if max_candidates is None:
+        max_candidates = indices.shape[1]
+    if type(max_candidates) is not int or not 1 <= max_candidates <= indices.shape[1]:
+        raise ValueError("max_candidates 必须在 1 到候选深度之间。")
+
+    sample_topic_ids = _validate_ids(
+        sample_submission["topic_id"].tolist(), "提交 Topic"
+    )
+    topic_index = {topic_id: row for row, topic_id in enumerate(topic_ids)}
+    missing_topics = set(sample_topic_ids) - set(topic_index)
+    if missing_topics:
+        raise ValueError(f"排序结果缺少提交 Topic：{sorted(missing_topics)[:5]}")
+
+    content_id_array = np.asarray(content_ids, dtype=np.str_)
+    predictions = []
+
+    # 相对分差与实验评估保持一致；无匹配标题的 Topic 允许空预测。
+    for topic_id in sample_topic_ids:
+        row = topic_index[topic_id]
+        available = int(valid[row].sum())
+
+        if available == 0:
+            selected_count = 0
+        elif selection_method == "relative":
+            threshold = float(scores[row, 0]) - parameter
+            selected_count = int(np.count_nonzero(scores[row, :available] >= threshold))
+        else:
+            selected_count = min(parameter, available)
+
+        selected_count = min(selected_count, max_candidates, available)
+        selected_ids = content_id_array[indices[row, :selected_count]]
+        predictions.append(" ".join(selected_ids.tolist()))
+
+    return pd.DataFrame({
+        "topic_id": sample_topic_ids,
+        "content_ids": predictions
+    })
+
+
 # 保存提交文件
 def save_submission(
     submission: pd.DataFrame,
