@@ -266,4 +266,4 @@ python -m src.retrieval.run_retrieval_experiments --threads 8 --rerank-depth 120
 阈值实验复用全语言 Top-K 候选，召回实验复用向量并按输入指纹缓存新候选。小型汇总保存至 `experiments/results/`，实验候选位于 `data/processed/retrieval_experiments/`。
 
 
-当前正式提交方案已切换为同语言标题 BM25 Top-120。完整实测对照见 [实验设计与结果记录](docs/实验设计与结果记录.md)；正式提交代码接入后的本地全流程复核按 [当前任务交接](docs/当前任务交接.md) 中的 Codex 验证指令执行。
+当前正式提交方案已切换为同语言标题 BM25 Top-120，并补充了每个 Topic 至少一个 Content ID 的确定性回退。第一轮本地全流程验证已通过；回退规则修改后的第二轮复核按 [当前任务交接](docs/当前任务交接.md) 中的 Codex 验证指令执行。
