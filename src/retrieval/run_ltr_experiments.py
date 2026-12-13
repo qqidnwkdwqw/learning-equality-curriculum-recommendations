@@ -55,7 +55,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
     groups_dev, groups_val = set(channels[:n]), set(channels[n:])
     if split == 'channel':
         assert not groups_dev & groups_val
-    results, timings = {}, {}
+    results, timings, training_stats = {}, {}, {}
 
     def record(name, ranking, depth):
         tick = perf_counter()
@@ -158,9 +158,10 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
 
         for hard_count in (60, 120, 240):
             key = f"lambdarank_hard{hard_count}"
-            ranked_hard = timed(key, lambda hard_count=hard_count: cross_fitted_lambdarank_sampled(
+            ranked_hard, sample_stats = timed(key, lambda hard_count=hard_count: cross_fitted_lambdarank_sampled(
                 pool500, advanced_features, truth[:n], channels[:n],
                 hard_negatives=hard_count, random_negatives=40, seed=seed, threads=threads))
+            training_stats[key] = sample_stats
             record(key, ranked_hard, 500)
             del ranked_hard
         del advanced_features, pool300, pool500, broad
@@ -198,7 +199,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
             "src/retrieval/threshold_experiments.py", "src/retrieval/adaptive_count.py",
             "src/retrieval/experiment_reranking.py", "src/retrieval/embedding_store.py")},
         "selected_by_development": max(results, key=lambda k: results[k]["development"]["mean_f2"]),
-        "timings": timings, "results": results, "elapsed_seconds": perf_counter() - started,
+        "timings": timings, "training_stats": training_stats, "results": results, "elapsed_seconds": perf_counter() - started,
     }
     directory = root / "experiments/results"
     directory.mkdir(parents=True, exist_ok=True)
