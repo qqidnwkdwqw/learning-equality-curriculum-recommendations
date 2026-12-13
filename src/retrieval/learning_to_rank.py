@@ -67,3 +67,42 @@ def cross_fitted_lambdarank(pool, features, dev_truth, groups, threads=8):
         fit_predict(train, test)
     fit_predict(slice(0, n), slice(n, None))
     return rerank(pool, predicted)
+
+
+def probability_cutoff(ranking, truth, n, groups):
+    # 排序分数不是概率；用 Development 分组拟合一维逻辑校准。
+    from sklearn.linear_model import LogisticRegression
+    from src.retrieval.threshold_experiments import metrics
+    valid = ranking.indices >= 0
+    hits = candidate_hits(ranking.indices, truth)
+    probabilities = np.zeros(valid.shape, dtype=np.float32)
+    def predict(train, test):
+        mask = valid[train]
+        y = hits[train][mask]
+        if len(np.unique(y)) < 2:
+            probabilities[test] = valid[test] * float(y.mean())
+            return
+        model = LogisticRegression(max_iter=200)
+        model.fit(ranking.scores[train][mask, None], y)
+        target = valid[test]
+        p = np.zeros(target.shape, dtype=np.float32)
+        p[target] = model.predict_proba(ranking.scores[test][target, None])[:, 1]
+        probabilities[test] = p
+    for train, test in GroupKFold(n_splits=3).split(groups, groups=groups):
+        predict(train, test)
+    predict(slice(0, n), slice(n, None))
+    prefix = np.pad(np.cumsum(hits, axis=1, dtype=np.int32), ((0, 0), (1, 0)))
+    sizes = np.array([len(t) for t in truth])
+    available = valid.sum(axis=1)
+    k = np.arange(1, valid.shape[1]+1)
+    cumulative = np.cumsum(probabilities, axis=1)
+    # 期望 F2 的比值近似；乘数补偿池外相关项及概率偏差。
+    def score(part, scale):
+        expected = 5*cumulative[part] / (4*scale*probabilities[part].sum(axis=1, keepdims=True)+k)
+        expected[k[None,:] > available[part,None]] = -1
+        counts = np.minimum(available[part], expected.argmax(axis=1)+1)
+        return metrics((ranking.scores[part], prefix[part], sizes[part]), counts)
+    dev, val = slice(0,n), slice(n,None)
+    scale = max((0.5, 1., 1.5, 2., 3., 4.), key=lambda x: score(dev,x)["mean_f2"])
+    return {"selection":{"method":"expected_f2_approx","parameter":scale},
+            "development":score(dev,scale),"validation":score(val,scale)}
