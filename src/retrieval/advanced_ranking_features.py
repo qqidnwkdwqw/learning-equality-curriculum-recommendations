@@ -95,10 +95,12 @@ def cross_fitted_lambdarank_sampled(
     valid = pool.indices >= 0
     hits = candidate_hits(pool.indices[:n], dev_truth)
     predictions = np.full(valid.shape, -np.inf, dtype=np.float32)
+    fold_stats = []
 
     def fit_predict(train_rows, target_rows, fold_seed):
         rng = np.random.default_rng(fold_seed)
         feature_parts, label_parts, group_sizes = [], [], []
+        positive_count = hard_count = random_count = 0
         for row in train_rows:
             available = np.flatnonzero(valid[row])
             if not len(available):
@@ -113,6 +115,9 @@ def cross_fitted_lambdarank_sampled(
             take = min(random_negatives, len(remaining))
             random_part = rng.choice(remaining, size=take, replace=False) if take else np.empty(0, dtype=int)
             selected = np.sort(np.concatenate((positive, hard, random_part)))
+            positive_count += len(positive)
+            hard_count += len(hard)
+            random_count += len(random_part)
             feature_parts.append(features[row, selected])
             label_parts.append(hits[row, selected].astype(np.int32))
             group_sizes.append(len(selected))
@@ -130,8 +135,16 @@ def cross_fitted_lambdarank_sampled(
         scores = np.full(target_mask.shape, -np.inf, dtype=np.float32)
         scores[target_mask] = model.predict(features[target_rows][target_mask])
         predictions[target_rows] = scores
+        fold_stats.append({
+            "train_topic_count": int(len(train_rows)),
+            "effective_group_count": int(len(group_sizes)),
+            "positive_pairs": int(positive_count),
+            "hard_negative_pairs": int(hard_count),
+            "random_negative_pairs": int(random_count),
+            "total_training_pairs": int(sum(group_sizes)),
+        })
 
     for fold, (train, test) in enumerate(GroupKFold(n_splits=3).split(groups, groups=groups)):
         fit_predict(train, test, seed + fold)
     fit_predict(np.arange(n), slice(n, None), seed + 100)
-    return rerank(pool, predictions)
+    return rerank(pool, predictions), fold_stats
