@@ -43,29 +43,29 @@ def oracle_f2(pool, truth):
     return float(np.mean(5 * hits / (4 * sizes + hits)))
 
 
-def cross_fitted_lambdarank(pool, features, dev_truth, groups, threads=8):
+def cross_fitted_lambdarank(pool, features, dev_truth, groups, threads=8, seed=42):
     from lightgbm import LGBMRanker
     n = len(dev_truth)
     valid = pool.indices >= 0
     hits = candidate_hits(pool.indices[:n], dev_truth)
     predicted = np.full(valid.shape, -np.inf, dtype=np.float32)
 
-    def fit_predict(train, target):
+    def fit_predict(train, target, fold_seed):
         mask = valid[train]
         labels = hits[train][mask].astype(np.int32)
         sizes = mask.sum(axis=1)
         model = LGBMRanker(objective="lambdarank", n_estimators=180,
                            learning_rate=0.05, num_leaves=31, min_child_samples=40,
-                           n_jobs=threads, random_state=42, verbosity=-1)
+                           n_jobs=threads, random_state=fold_seed, verbosity=-1)
         model.fit(features[train][mask], labels, group=sizes[sizes > 0])
         target_mask = valid[target]
         scores = np.full(target_mask.shape, -np.inf, dtype=np.float32)
         scores[target_mask] = model.predict(features[target][target_mask])
         predicted[target] = scores
 
-    for train, test in GroupKFold(n_splits=3).split(groups, groups=groups):
-        fit_predict(train, test)
-    fit_predict(slice(0, n), slice(n, None))
+    for fold, (train, test) in enumerate(GroupKFold(n_splits=3).split(groups, groups=groups)):
+        fit_predict(train, test, seed + fold)
+    fit_predict(slice(0, n), slice(n, None), seed + 100)
     return rerank(pool, predicted)
 
 
