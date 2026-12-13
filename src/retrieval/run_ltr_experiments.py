@@ -23,19 +23,20 @@ from src.retrieval.embedding_config import load_embedding_config
 from src.retrieval.embedding_store import load_embeddings
 from src.retrieval.retrieval_experiments import same_language_dense, reciprocal_rank_fusion
 from src.retrieval.experiment_reranking import pair_features, cross_fitted_ranking
-from src.retrieval.learning_to_rank import union_pool, source_features, oracle_f2, cross_fitted_lambdarank, probability_cutoff
+from src.retrieval.learning_to_rank import union_pool, source_features, oracle_f2, cross_fitted_lambdarank
+from src.retrieval.advanced_ranking_features import build_advanced_pair_features, cross_fitted_lambdarank_sampled
 
 
-def main(threads=8, split='channel', embedding_config='configs/embedding.toml', include_text=True):
+def main(threads=8, split='channel', embedding_config='configs/embedding.toml', include_text=True, seed=42):
     if threads < 1:
         raise ValueError("threads 必须大于 0")
     started = perf_counter()
     root = Path(__file__).resolve().parents[2]
     raw = root / "data/raw"
-    data = load_competition_data(raw, validation_ratio=0.2, random_seed=42)
+    data = load_competition_data(raw, validation_ratio=0.2, random_seed=seed)
     ids = data.development_topic_ids + data.validation_topic_ids
     if split == 'channel':
-        dev, val = split_by_channel(data.topics_by_id, ids)
+        dev, val = split_by_channel(data.topics_by_id, ids, seed=seed)
     else:
         dev = np.arange(len(data.development_topic_ids))
         val = np.arange(len(dev), len(ids))
@@ -119,20 +120,49 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
         ct = [set(title_terms(x)) for x in documents]
         parent_titles = data.topics_by_id["title"].fillna("").to_dict()
         pt = [set(title_terms(parent_titles.get(p, ""))) for p in topics["parent"]]
-        # 同池对照；不使用 Validation 选择排序参数。
-        pool = Ranking(broad.indices[:, :300].copy(), broad.scores[:, :300].copy())
-        del broad
-        features = timed("source_features", lambda: source_features(pool, sources))
-        extra = timed("pair_features", lambda: pair_features(pool, dense, fused, queries, vectors, qt, ct, pt))
-        features = np.concatenate((features, extra), axis=-1)
-        del extra
-        ranked = timed("lambdarank", lambda: cross_fitted_lambdarank(pool, features, truth[:n], channels[:n], threads))
-        del features
-        record("lambdarank", ranked, 300)
-        # 概率校准只作为探索性组合，非严格嵌套 OOF。
-        results["lambdarank_expected_f2"] = timed("probability_cutoff", lambda: probability_cutoff(ranked, truth, n, channels[:n]))
-        results["lambdarank_expected_f2"]["development_pool_recall"] = results["lambdarank_top300"]["development_pool_recall"]
-        results["lambdarank_expected_f2"]["validation_pool_recall"] = results["lambdarank_top300"]["validation_pool_recall"]
+        # 在相同候选池上比较 Top-300/500、扩展特征与困难负样本。
+        pool500 = Ranking(broad.indices[:, :500].copy(), broad.scores[:, :500].copy())
+        pool300 = Ranking(pool500.indices[:, :300].copy(), pool500.scores[:, :300].copy())
+        base300 = timed("base_features_300", lambda: np.concatenate((
+            source_features(pool300, sources),
+            pair_features(pool300, dense, fused, queries, vectors, qt, ct, pt)
+        ), axis=-1))
+        ranked300 = timed("lambdarank_top300", lambda: cross_fitted_lambdarank(
+            pool300, base300, truth[:n], channels[:n], threads))
+        record("lambdarank_top300", ranked300, 300)
+        del base300, ranked300
+
+        base500 = timed("base_features_500", lambda: np.concatenate((
+            source_features(pool500, sources),
+            pair_features(pool500, dense, fused, queries, vectors, qt, ct, pt)
+        ), axis=-1))
+        ranked500 = timed("lambdarank_top500", lambda: cross_fitted_lambdarank(
+            pool500, base500, truth[:n], channels[:n], threads))
+        record("lambdarank_top500", ranked500, 500)
+        del ranked500
+
+        advanced, kind_values = timed("advanced_features_500", lambda: build_advanced_pair_features(
+            pool500, titles, descriptions,
+            [parent_titles.get(p, "") for p in topics["parent"]],
+            documents, content_desc, texts if include_text else [""] * len(contents),
+            contents["kind"].fillna("").astype(str).tolist(),
+            pd.to_numeric(topics["level"], errors="coerce").fillna(-1).to_numpy()
+        ))
+        advanced_features = np.concatenate((base500, advanced), axis=-1)
+        del advanced, base500
+        ranked_advanced = timed("lambdarank_advanced_features", lambda: cross_fitted_lambdarank(
+            pool500, advanced_features, truth[:n], channels[:n], threads))
+        record("lambdarank_advanced_features", ranked_advanced, 500)
+        del ranked_advanced
+
+        for hard_count in (60, 120, 240):
+            key = f"lambdarank_hard{hard_count}"
+            ranked_hard = timed(key, lambda hard_count=hard_count: cross_fitted_lambdarank_sampled(
+                pool500, advanced_features, truth[:n], channels[:n],
+                hard_negatives=hard_count, random_negatives=40, seed=seed, threads=threads))
+            record(key, ranked_hard, 500)
+            del ranked_hard
+        del advanced_features, pool300, pool500, broad
         embedding_hashes = {p: _digest(emb_dir / p) for p in
                             (config.storage.topic_file, config.storage.content_file, "metadata.json")}
 
@@ -144,11 +174,11 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
                  for lang in sorted(set(tl))}
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     report = {
-        "experiment": "EXP-015-022", "embedding_config": embedding_config, "include_text": include_text, "embedding_sha256": embedding_hashes, "run_id": stamp, "commit": _git_commit(root),
+        "experiment": "EXP-023-030", "seed": seed, "embedding_config": embedding_config, "include_text": include_text, "embedding_sha256": embedding_hashes, "run_id": stamp, "commit": _git_commit(root),
         "environment": {"python": platform.python_version(), "numpy": np.__version__,
                         "pandas": pd.__version__, "scipy": scipy.__version__,
                         "sklearn": sklearn.__version__, "threads": threads},
-        "protocol": {"seed": 42, "target_validation_ratio": 0.2,
+        "protocol": {"seed": seed, "target_validation_ratio": 0.2,
                      "split_candidates": 128, "development_topics": n,
                      "validation_topics": len(val), "validation_ratio": len(val)/len(ids),
                      "development_channels": sorted(groups_dev),
@@ -162,7 +192,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
                          ("topics.csv", "content.csv", "correlations.csv")},
         "source_sha256": {p: _digest(root / p) for p in (
             "src/data/channel_split.py", "src/data/data_loader.py",
-            "src/retrieval/run_ltr_experiments.py", "src/retrieval/learning_to_rank.py", "src/retrieval/title_bm25.py",
+            "src/retrieval/run_ltr_experiments.py", "src/retrieval/learning_to_rank.py", "src/retrieval/advanced_ranking_features.py", "src/retrieval/title_bm25.py",
             "src/retrieval/multifield_bm25.py", "src/retrieval/retrieval_experiments.py",
             "src/retrieval/threshold_experiments.py", "src/retrieval/adaptive_count.py",
             "src/retrieval/experiment_reranking.py", "src/retrieval/embedding_store.py")},
@@ -171,7 +201,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
     }
     directory = root / "experiments/results"
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"ltr_{split}_{stamp}.json"
+    path = directory / f"ltr_next_{split}_{seed}_{stamp}.json"
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     print("报告：", path, flush=True)
 
@@ -182,5 +212,6 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=("channel", "language"), default="channel")
     parser.add_argument("--embedding-config", default="configs/embedding.toml")
     parser.add_argument("--skip-text", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-    main(args.threads, args.split, args.embedding_config, not args.skip_text)
+    main(args.threads, args.split, args.embedding_config, not args.skip_text, args.seed)
