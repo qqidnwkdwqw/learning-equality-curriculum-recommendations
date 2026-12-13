@@ -1,0 +1,3 @@
+# 可选实验依赖；不属于 Kaggle 正式推理最小依赖。
+-r requirements.txt
+lightgbm>=4.7,<5
