@@ -18,10 +18,15 @@ from src.data.channel_split import split_by_channel
 from src.retrieval.multifield_bm25 import field_bm25, fuse_field_rankings, apply_language_fallback
 from src.retrieval.retrieval_experiments import evaluate_ranking, relevant_indices
 from src.retrieval.run_multifield_bm25_experiments import _digest, _git_commit
-from src.retrieval.title_bm25 import Ranking, title_bm25
+from src.retrieval.title_bm25 import Ranking, title_bm25, title_terms
+from src.retrieval.embedding_config import load_embedding_config
+from src.retrieval.embedding_store import load_embeddings
+from src.retrieval.retrieval_experiments import same_language_dense, reciprocal_rank_fusion
+from src.retrieval.experiment_reranking import pair_features, cross_fitted_ranking
+from src.retrieval.adaptive_count import adaptive_counts
 
 
-def main(threads=8):
+def main(threads=8, integrated=False):
     if threads < 1:
         raise ValueError("threads 必须大于 0")
     started = perf_counter()
@@ -80,6 +85,49 @@ def main(threads=8):
         for depth in (120, 300):
             record("topic_description", fused, depth)
 
+        if integrated:
+            config = load_embedding_config(root / "configs/embedding.toml")
+            model_dir = f"{config.model.name.replace('/', '--')}--{config.model.revision.replace('/', '--')}"
+            emb_dir = root / config.storage.output_dir / "embeddings" / model_dir
+            emb = load_embeddings(emb_dir, config)
+            if not emb["metadata"]["normalize_embeddings"]:
+                raise ValueError("需要归一化 Embedding")
+            tr = {tid: i for i, tid in enumerate(emb["topic_ids"])}
+            cr = {cid: i for i, cid in enumerate(emb["content_ids"])}
+            queries = emb["topic_embeddings"][[tr[tid] for tid in ids]]
+            vectors = emb["content_embeddings"][[cr[cid] for cid in contents["id"]]]
+            del emb
+            dense = timed("dense", lambda: same_language_dense(queries, vectors, tl, cl, 300))
+            dense = apply_language_fallback(dense, tl, cl)
+            record("dense", dense, 300)
+            # 多路融合：描述标题信号已包含在 fused 中。
+            hybrid = timed("hybrid", lambda: reciprocal_rank_fusion(dense, fused, 1.0, 300))
+            record("hybrid", hybrid, 120)
+            record("hybrid", hybrid, 300)
+            # 对同一候选池进行监督重排，保留未重排对照。
+            qt = [set(title_terms(x)) for x in titles]
+            ct = [set(title_terms(x)) for x in documents]
+            parent_titles = data.topics_by_id["title"].fillna("").to_dict()
+            pt = [set(title_terms(parent_titles.get(p, ""))) for p in topics["parent"]]
+            for name, source in (("hybrid", hybrid), ("topic_description", fused)):
+                pool = Ranking(source.indices[:, :120].copy(), source.scores[:, :120].copy())
+                features = timed(name + "_features", lambda: pair_features(
+                    pool, dense, fused, queries, vectors, qt, ct, pt))
+                ranked = timed(name + "_rerank", lambda: cross_fitted_ranking(
+                    pool, features, truth[:n], channels[:n]))
+                del features
+                record(name + "_supervised", ranked, 120)
+                for suffix, candidate in (("original", pool), ("supervised", ranked)):
+                    key = name + "_" + suffix + "_adaptive_top120"
+                    results[key] = timed(key, lambda: adaptive_counts(candidate, truth, n, channels[:n]))
+                    print(key, results[key]["validation"]["mean_f2"], flush=True)
+                del ranked
+            # 向量文件指纹用于实验复现，不上传向量。
+            embedding_hashes = {p: _digest(emb_dir / p) for p in
+                                (config.storage.topic_file, config.storage.content_file, "metadata.json")}
+        else:
+            embedding_hashes = {}
+
     # 记录划分组成和跨频道共享 Content，后者不是频道划分所排除的变量。
     dev_links = set().union(*truth[:n])
     val_links = set().union(*truth[n:])
@@ -88,7 +136,7 @@ def main(threads=8):
                  for lang in sorted(set(tl))}
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     report = {
-        "experiment": "EXP-010", "run_id": stamp, "commit": _git_commit(root),
+        "experiment": "EXP-010-014" if integrated else "EXP-010", "embedding_sha256": embedding_hashes, "run_id": stamp, "commit": _git_commit(root),
         "environment": {"python": platform.python_version(), "numpy": np.__version__,
                         "pandas": pd.__version__, "scipy": scipy.__version__,
                         "sklearn": sklearn.__version__, "threads": threads},
@@ -108,7 +156,8 @@ def main(threads=8):
             "src/data/channel_split.py", "src/data/data_loader.py",
             "src/retrieval/run_channel_experiments.py", "src/retrieval/title_bm25.py",
             "src/retrieval/multifield_bm25.py", "src/retrieval/retrieval_experiments.py",
-            "src/retrieval/threshold_experiments.py")},
+            "src/retrieval/threshold_experiments.py", "src/retrieval/adaptive_count.py",
+            "src/retrieval/experiment_reranking.py", "src/retrieval/embedding_store.py")},
         "selected_by_development": max(results, key=lambda k: results[k]["development"]["mean_f2"]),
         "timings": timings, "results": results, "elapsed_seconds": perf_counter() - started,
     }
@@ -122,4 +171,6 @@ def main(threads=8):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--threads", type=int, default=8)
-    main(parser.parse_args().threads)
+    parser.add_argument("--integrated", action="store_true")
+    args = parser.parse_args()
+    main(args.threads, args.integrated)
