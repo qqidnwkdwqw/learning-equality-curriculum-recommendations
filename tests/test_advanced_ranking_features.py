@@ -39,14 +39,17 @@ def test_sampled_lambdarank_is_deterministic_and_returns_valid_ranking():
     features = rng.normal(size=(12, 4, 5)).astype(np.float32)
     truth = [{0}, {1}, {0}, {1}, {0}, {1}, {0}, {1}, {0}, {1}, {0}, {1}]
     groups = np.array(["a"] * 3 + ["b"] * 3 + ["c"] * 3 + ["d"] * 3)
-    first = cross_fitted_lambdarank_sampled(
+    first, first_stats = cross_fitted_lambdarank_sampled(
         pool, features, truth, groups, hard_negatives=2,
         random_negatives=1, seed=19, threads=1,
     )
-    second = cross_fitted_lambdarank_sampled(
+    second, second_stats = cross_fitted_lambdarank_sampled(
         pool, features, truth, groups, hard_negatives=2,
         random_negatives=1, seed=19, threads=1,
     )
+    assert first_stats == second_stats
+    assert len(first_stats) == 4
+    assert all(item[\"positive_pairs\"] > 0 for item in first_stats)
     assert np.array_equal(first.indices, second.indices)
     assert np.all(first.indices >= 0)
     assert np.isfinite(first.scores).all()
