@@ -128,7 +128,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
             pair_features(pool300, dense, fused, queries, vectors, qt, ct, pt)
         ), axis=-1))
         ranked300 = timed("lambdarank_top300", lambda: cross_fitted_lambdarank(
-            pool300, base300, truth[:n], channels[:n], threads))
+            pool300, base300, truth[:n], channels[:n], threads, seed))
         record("lambdarank_top300", ranked300, 300)
         del base300, ranked300
 
@@ -137,7 +137,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
             pair_features(pool500, dense, fused, queries, vectors, qt, ct, pt)
         ), axis=-1))
         ranked500 = timed("lambdarank_top500", lambda: cross_fitted_lambdarank(
-            pool500, base500, truth[:n], channels[:n], threads))
+            pool500, base500, truth[:n], channels[:n], threads, seed))
         record("lambdarank_top500", ranked500, 500)
         del ranked500
 
@@ -148,10 +148,11 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
             contents["kind"].fillna("").astype(str).tolist(),
             pd.to_numeric(topics["level"], errors="coerce").fillna(-1).to_numpy()
         ))
+        advanced_feature_count = int(advanced.shape[-1])
         advanced_features = np.concatenate((base500, advanced), axis=-1)
         del advanced, base500
         ranked_advanced = timed("lambdarank_advanced_features", lambda: cross_fitted_lambdarank(
-            pool500, advanced_features, truth[:n], channels[:n], threads))
+            pool500, advanced_features, truth[:n], channels[:n], threads, seed))
         record("lambdarank_advanced_features", ranked_advanced, 500)
         del ranked_advanced
 
@@ -174,7 +175,7 @@ def main(threads=8, split='channel', embedding_config='configs/embedding.toml', 
                  for lang in sorted(set(tl))}
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     report = {
-        "experiment": "EXP-023-030", "seed": seed, "embedding_config": embedding_config, "include_text": include_text, "embedding_sha256": embedding_hashes, "run_id": stamp, "commit": _git_commit(root),
+        "experiment": "EXP-023-030", "seed": seed, "embedding_config": embedding_config, "include_text": include_text, "advanced_feature_count": advanced_feature_count, "content_kind_categories": kind_values, "embedding_sha256": embedding_hashes, "run_id": stamp, "commit": _git_commit(root),
         "environment": {"python": platform.python_version(), "numpy": np.__version__,
                         "pandas": pd.__version__, "scipy": scipy.__version__,
                         "sklearn": sklearn.__version__, "threads": threads},
